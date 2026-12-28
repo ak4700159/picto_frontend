@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/calendar/calendar_event.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
-import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/utils/functions.dart';
-import 'package:picto_frontend/widgets/photo_image.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 
 class CalendarEventTile extends StatelessWidget {
   const CalendarEventTile({super.key, required this.event});
@@ -38,7 +37,7 @@ class CalendarEventTile extends StatelessWidget {
                 "  장소 ",
                 style: TextStyle(
                     fontFamily: 'NotoSansKR',
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     fontWeight: FontWeight.w800, // Bold
                     fontSize: 12),
               ),
@@ -46,7 +45,7 @@ class CalendarEventTile extends StatelessWidget {
                 "  공유시간 ",
                 style: TextStyle(
                     fontFamily: 'NotoSansKR',
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     fontWeight: FontWeight.w800, // Bold
                     fontSize: 12),
               ),
@@ -54,7 +53,7 @@ class CalendarEventTile extends StatelessWidget {
                 "  공유자 ",
                 style: TextStyle(
                     fontFamily: 'NotoSansKR',
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     fontWeight: FontWeight.w800, // Bold
                     fontSize: 12),
               ),
@@ -62,7 +61,7 @@ class CalendarEventTile extends StatelessWidget {
                 "  저장된 폴더 ",
                 style: TextStyle(
                     fontFamily: 'NotoSansKR',
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     fontWeight: FontWeight.w800, // Bold
                     fontSize: 12),
               ),
@@ -108,37 +107,15 @@ class CalendarEventTile extends StatelessWidget {
 
   Widget _getPhotoTile(BuildContext context) {
     final size = MediaQuery.sizeOf(context).width * 0.2;
-    return FutureBuilder(
-      future: PhotoStoreApi().downloadPhoto(photoId: event.photoId, scale: 0.3),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return SizedBox(
-            height: size,
-            width: size,
-            child: Center(
-              child: SizedBox(
-                height: size / 4,
-                width: size / 4,
-                child: CircularProgressIndicator(
-                  color: Colors.grey,
-                  strokeWidth: 1,
-                ),
-              ),
-            ),
-          );
-        }
-
-        return GestureDetector(
-          onTap: () {
-            final photo = Get.find<FolderViewModel>().getPhoto(photoId: event.photoId);
-            if (photo != null) openPhoto(photo);
-          },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(100),
-            child: PhotoImage(imageData: snapshot.data, height: size, width: size),
-          ),
-        );
-      },
+    return SizedBox.square(
+      dimension: size,
+      child: PhotoThumbnail(
+        photoId: event.photoId,
+        onTap: () {
+          final photo = Get.find<FolderViewModel>().getPhoto(photoId: event.photoId);
+          if (photo != null) openPhoto(photo);
+        },
+      ),
     );
   }
 }

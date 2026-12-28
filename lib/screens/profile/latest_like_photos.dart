@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
-import 'package:picto_frontend/widgets/photo_image.dart';
-
-import '../../services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 
 class LatestLikePhotos extends StatefulWidget {
   const LatestLikePhotos({super.key});
@@ -80,37 +78,16 @@ class _LatestLikePhotosState extends State<LatestLikePhotos> {
   }
 }
 
-class _LikePhotoTile extends StatefulWidget {
+class _LikePhotoTile extends StatelessWidget {
   const _LikePhotoTile({super.key, required this.photo});
 
   final Photo photo;
 
   @override
-  State<_LikePhotoTile> createState() => _LikePhotoTileState();
-}
-
-class _LikePhotoTileState extends State<_LikePhotoTile> {
-  late final _imageData = PhotoStoreApi().downloadPhoto(photoId: widget.photo.photoId, scale: 0.3);
-
-  @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _imageData,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Center(child: CircularProgressIndicator());
-        }
-        return Padding(
-          padding: const EdgeInsets.all(4.0),
-          child: GestureDetector(
-            onTap: () => openPhoto(widget.photo),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: PhotoImage(imageData: snapshot.data),
-            ),
-          ),
-        );
-      },
+    return Padding(
+      padding: const EdgeInsets.all(4.0),
+      child: PhotoThumbnail(photoId: photo.photoId, onTap: () => openPhoto(photo)),
     );
   }
 }

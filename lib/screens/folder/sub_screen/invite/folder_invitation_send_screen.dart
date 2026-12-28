@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
-import 'package:picto_frontend/utils/get_widget.dart';
+import 'package:picto_frontend/widgets/user_avatar.dart';
 import 'package:picto_frontend/utils/validator.dart';
 
 import '../../../../models/user.dart';
@@ -27,7 +27,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
             children: [
               Icon(
                 Icons.send,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
                 size: 30,
               ),
               Text(
@@ -123,7 +123,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
                     height: MediaQuery.sizeOf(context).height * 0.06,
                     child: FloatingActionButton(
                       onPressed: () => viewModel.sendInvitation(folderId: folderId),
-                      backgroundColor: AppConfig.mainColor,
+                      backgroundColor: PictoColors.primary,
                       child: Text(
                         "전송하기",
                         style: TextStyle(
@@ -164,7 +164,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            getUserProfile(user: user, context: context, size: 0.14, scale: 0.2),
+            UserAvatar(userId: user.userId, photoId: user.profilePhotoId),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

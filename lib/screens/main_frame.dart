@@ -1,76 +1,100 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/icon/picto_icons.dart';
+import 'package:picto_frontend/screens/bot/chatbot_rooms_screen.dart';
+import 'package:picto_frontend/screens/comfyui/comfyui_screen.dart';
 import 'package:picto_frontend/screens/folder/folder_list_screen.dart';
 import 'package:picto_frontend/screens/main_frame_view_model.dart';
+import 'package:picto_frontend/screens/map/google_map/google_map.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/profile/profile_screen.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-import '../icon/picto_icons.dart';
-import 'bot/chatbot_rooms_screen.dart';
-import 'comfyui/comfyui_screen.dart';
-import 'map/google_map/google_map.dart';
+/// 화면 아래 메뉴의 높이. 메뉴 뒤까지 이어지는 화면은 이만큼 아래를 비운다.
+const double bottomBarHeight = 64;
 
 class MapScreen extends StatelessWidget {
   const MapScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final mapViewModel = Get.find<MapViewModel>();
+    final viewModel = Get.find<MapViewModel>();
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        showSelectionDialog(
-          context: context,
-          content: "나가시겠습니까?",
-          positiveEvent: SystemNavigator.pop,
+        showConfirmDialog(
+          title: "앱을 종료할까요?",
+          confirmText: "종료",
+          onConfirm: SystemNavigator.pop,
         );
       },
-      child: Scaffold(
-        extendBody: true,
-        resizeToAvoidBottomInset: false,
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-        floatingActionButton: Obx(() => SizedBox(
-              height: width * 0.2,
-              width: width * 0.2,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FloatingActionButton(
-                    heroTag: "map",
-                    backgroundColor:
-                        mapViewModel.navigationBarCurrentIndex.value == MapViewModel.mapIndex
-                            ? AppConfig.mainColor
-                            : Colors.grey,
-                    shape: CircleBorder(),
-                    onPressed: () {
-                      if (mapViewModel.navigationBarCurrentIndex.value == MapViewModel.mapIndex) {
-                        Get.find<GoogleMapViewModel>().moveCurrentPos();
-                      } else {
-                        mapViewModel.changeNavigationBarIndex(MapViewModel.mapIndex);
-                      }
-                    },
-                    child: Icon(
-                      Icons.location_on,
-                      color: Colors.white,
-                      size: 30,
-                    ),
+      child: Obx(() {
+        final index = viewModel.navigationBarCurrentIndex.value;
+        final onMap = index == MapViewModel.mapIndex;
+        return Scaffold(
+          extendBody: true,
+          resizeToAvoidBottomInset: false,
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+          floatingActionButton: FloatingActionButton(
+            heroTag: "map",
+            tooltip: onMap ? "현재 위치로 이동" : "지도",
+            backgroundColor: onMap ? PictoColors.primary : Colors.white,
+            foregroundColor: onMap ? Colors.white : PictoColors.faint,
+            onPressed: () => onMap
+                ? Get.find<GoogleMapViewModel>().moveCurrentPos()
+                : viewModel.changeNavigationBarIndex(MapViewModel.mapIndex),
+            child: Icon(onMap ? Icons.my_location : Icons.location_on, size: 28),
+          ),
+          bottomNavigationBar: BottomAppBar(
+            height: bottomBarHeight,
+            padding: EdgeInsets.zero,
+            color: Colors.white,
+            elevation: 12,
+            shadowColor: PictoColors.ink,
+            notchMargin: 6,
+            shape: const CircularNotchedRectangle(),
+            child: Row(
+              children: [
+                _BottomBarItem(
+                  label: "픽토리",
+                  icon: Image.asset(
+                    index == 0
+                        ? 'assets/images/pictory_color.png'
+                        : 'assets/images/pictory_grey.png',
+                    height: 26,
                   ),
-                ],
-              ),
-            )),
-        bottomNavigationBar: _getBottomNavigationBar(context, mapViewModel),
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: Obx(() => _getMainFrame(mapViewModel.navigationBarCurrentIndex.value)),
-        ),
-      ),
+                  selected: index == 0,
+                  onTap: () => viewModel.changeNavigationBarIndex(0),
+                ),
+                _BottomBarItem(
+                  label: "사진 편집",
+                  icon: const Icon(PictoIcons.edit, size: 24),
+                  selected: index == MapViewModel.comfyuiIndex,
+                  onTap: () => viewModel.changeNavigationBarIndex(MapViewModel.comfyuiIndex),
+                ),
+                // 가운데 지도 버튼 자리
+                const Spacer(),
+                _BottomBarItem(
+                  label: "폴더",
+                  icon: Icon(index == 3 ? Icons.folder : Icons.folder_outlined, size: 26),
+                  selected: index == 3,
+                  onTap: () => viewModel.changeNavigationBarIndex(3),
+                ),
+                _BottomBarItem(
+                  label: "프로필",
+                  icon: Icon(index == 4 ? Icons.person : Icons.person_outline, size: 26),
+                  selected: index == 4,
+                  onTap: () => viewModel.changeNavigationBarIndex(4),
+                ),
+              ],
+            ),
+          ),
+          body: SafeArea(top: false, bottom: false, child: _getMainFrame(index)),
+        );
+      }),
     );
   }
 
@@ -78,103 +102,57 @@ class MapScreen extends StatelessWidget {
     return switch (index) {
       0 => ChatbotListScreen(),
       MapViewModel.comfyuiIndex => ComfyuiScreen(),
-      MapViewModel.mapIndex => CustomGoogleMap(),
-      3 => FolderListScreen(),
+      MapViewModel.mapIndex => const CustomGoogleMap(),
+      3 => const FolderListScreen(),
       _ => ProfileScreen(),
     };
   }
+}
 
-  Widget _getBottomNavigationBar(BuildContext context, MapViewModel mapViewModel) {
-    final List<BottomNavigationBarItem> bottomNavigationBarItems = [
-      BottomNavigationBarItem(
-          icon: Image.asset(
-            'assets/images/pictory_grey.png',
-            scale: 5,
-          ),
-          activeIcon: SizedBox(
-              child: Image.asset(
-            'assets/images/pictory_color.png',
-            scale: 5,
-          )),
-          label: "챗봇 "),
-      BottomNavigationBarItem(
-          icon: Icon(
-            PictoIcons.edit,
-            color: Colors.grey,
-          ),
-          activeIcon: Icon(
-            PictoIcons.edit,
-            color: AppConfig.mainColor,
-          ),
-          label: "ComfyUI"),
-      BottomNavigationBarItem(
-        icon: Icon(
-          Icons.line_weight_sharp,
-          color: Colors.transparent,
-        ),
-        activeIcon: Icon(
-          Icons.line_weight_sharp,
-          color: Colors.transparent,
-        ),
-        label: "지도",
-      ),
-      BottomNavigationBarItem(
-          icon: Icon(
-            Icons.folder,
-            color: Colors.grey,
-          ),
-          activeIcon: Icon(
-            Icons.folder,
-            color: AppConfig.mainColor,
-          ),
-          label: "폴더"),
-      BottomNavigationBarItem(
-          icon: Icon(
-            Icons.person,
-            color: Colors.grey,
-          ),
-          activeIcon: Icon(
-            Icons.person,
-            color: AppConfig.mainColor,
-          ),
-          label: "프로필"),
-    ];
+class _BottomBarItem extends StatelessWidget {
+  const _BottomBarItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: BottomAppBar(
-        padding: EdgeInsets.all(0),
-        shadowColor: Colors.grey,
-        height: MediaQuery.sizeOf(context).height * 0.08,
-        color: Colors.grey.shade100,
-        elevation: 0,
-        notchMargin: 8,
-        // 중요한 속성, 자식의 부모 위젯의 크기를 벗어날 경우 자동으로 잘라줌
-        clipBehavior: Clip.antiAlias,
-        shape: AutomaticNotchedShape(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(20),
-              topRight: Radius.circular(20),
-            ),
-          ),
-          StadiumBorder(side: BorderSide(width: 10)),
-        ),
-        child: Obx(
-          () => BottomNavigationBar(
-            // 그림자 없애기
-            elevation: 0,
-            onTap: mapViewModel.changeNavigationBarIndex,
-            showSelectedLabels: false,
-            showUnselectedLabels: false,
-            currentIndex: mapViewModel.navigationBarCurrentIndex.value,
-            iconSize: 30,
-            selectedFontSize: 0,
-            items: bottomNavigationBarItems,
-            backgroundColor: Colors.grey.shade100,
-            type: BottomNavigationBarType.fixed,
+  final String label;
+  final Widget icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? PictoColors.primary : PictoColors.subInk;
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 40,
+          splashColor: PictoColors.primaryTint,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 2,
+            children: [
+              SizedBox(
+                height: 28,
+                child: Center(
+                  child: IconTheme.merge(data: IconThemeData(color: color), child: icon),
+                ),
+              ),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: color,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+              ),
+            ],
           ),
         ),
       ),

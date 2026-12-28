@@ -1,14 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
-import 'package:picto_frontend/screens/map/google_map/marker/animated_marker_widget.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
-import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 import 'package:picto_frontend/utils/functions.dart';
 
 class MarkerListBottomSheet extends StatefulWidget {
@@ -33,41 +32,33 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
 
   Future<void> _loadPhotos() async {
     aroundPhotos = await _findAroundPhotos();
-
-    // 아직 받지 않은 이미지 내려받기
-    final targets =
-        [...widget.markers, ...aroundPhotos].where((marker) => marker.imageData == null).toList();
-    int completed = 0;
-    await Future.wait(targets.map((marker) async {
-      marker.imageData = await PhotoStoreApi().downloadPhoto(
-        photoId: marker.photo.photoId,
-        scale: 0.5,
-      );
-      completed++;
-      if (mounted) setState(() => progress = completed / targets.length);
-    }));
-
     if (mounted) setState(() => loadingComplete = true);
   }
 
   // 묶인 사진들과 같은 지역의 다른 사진 찾기
   Future<List<PictoMarker>> _findAroundPhotos() async {
-    final depth = switch (Get.find<GoogleMapViewModel>().currentStep) {
+    final step = Get.find<GoogleMapViewModel>().currentStep;
+    final depth = switch (step) {
       "large" => 0,
       "middle" => 1,
       _ => 2,
     };
-    final locationNames = <String>{};
+    // 지역 이름 -> 그 지역의 사진 하나
+    final regions = <String, int>{};
     for (final marker in widget.markers) {
       // 주소를 모르는 사진은 "위치 정보 없음"처럼 지역 이름이 없다.
       if (marker.photo.location == unknownLocation) continue;
-      final names = marker.photo.location.split(' ');
-      if (names.length > depth) locationNames.add(names[depth]);
+      final name = marker.photo.location.split(' ').take(depth + 1).join(' ');
+      regions.putIfAbsent(name, () => marker.photo.photoId);
     }
 
-    final photos = await Future.wait(locationNames.map((name) async {
+    final photos = await Future.wait(regions.values.map((photoId) async {
       try {
-        return await PhotoManagerApi().getRandomPhotosByLocation(locationName: name, count: 10);
+        return await PhotoManagerApi().getPhotosInSameRegion(
+          photoId: photoId,
+          locationType: step,
+          count: 10,
+        );
       } on DioException {
         // 한 지역을 불러오지 못해도 나머지는 보여준다.
         return [];
@@ -147,7 +138,7 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                     children: [
                       Icon(
                         Icons.favorite,
-                        color: AppConfig.mainColor,
+                        color: PictoColors.primary,
                       ),
                       Text(
                         "  대표 사진",
@@ -179,10 +170,7 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                                 SizedBox(
                                   width: MediaQuery.sizeOf(context).height * 0.3,
                                   height: MediaQuery.sizeOf(context).height * 0.3,
-                                  child: AnimatedMarkerWidget(
-                                    type: marker.type,
-                                    imageData: marker.imageData,
-                                  ),
+                                  child: PhotoThumbnail(photoId: marker.photo.photoId),
                                 ),
                                 Text(
                                   marker.photo.location.split(' ').take(3).join(' '),
@@ -258,10 +246,7 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                                 SizedBox(
                                   width: MediaQuery.sizeOf(context).height * 0.17,
                                   height: MediaQuery.sizeOf(context).height * 0.17,
-                                  child: AnimatedMarkerWidget(
-                                    type: marker.type,
-                                    imageData: marker.imageData,
-                                  ),
+                                  child: PhotoThumbnail(photoId: marker.photo.photoId),
                                 ),
                                 Text(
                                   marker.photo.location.split(' ').take(3).join(' '),

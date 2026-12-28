@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/functions.dart';
 import 'package:table_calendar/table_calendar.dart';
 
@@ -36,7 +36,7 @@ class _PictoCalendarState extends State<PictoCalendar> {
                       padding: const EdgeInsets.all(20.0),
                       child: Center(
                         child: CircularProgressIndicator(
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                           strokeWidth: 1.3,
                         ),
                       ),
@@ -114,7 +114,7 @@ class _PictoCalendarState extends State<PictoCalendar> {
         fontSize: 17,
         fontFamily: "NotoSansKR",
         fontWeight: FontWeight.w700,
-        color: AppConfig.mainColor,
+        color: PictoColors.primary,
       ),
       formatButtonVisible: false,
     );
@@ -123,15 +123,15 @@ class _PictoCalendarState extends State<PictoCalendar> {
   CalendarStyle _getCalendarStyle() {
     return CalendarStyle(
       selectedDecoration: BoxDecoration(
-        color: AppConfig.mainColor,
+        color: PictoColors.primary,
         shape: BoxShape.circle,
       ),
       rangeStartDecoration: BoxDecoration(
-        color: AppConfig.mainColor,
+        color: PictoColors.primary,
         shape: BoxShape.circle,
       ),
       rangeEndDecoration: BoxDecoration(
-        color: AppConfig.mainColor,
+        color: PictoColors.primary,
         shape: BoxShape.circle,
       ),
       rangeHighlightColor: Color.fromRGBO(238, 227, 253, 0.8),
@@ -144,7 +144,7 @@ class _PictoCalendarState extends State<PictoCalendar> {
         ),
       ),
       cellMargin: const EdgeInsets.all(13.0),
-      markerDecoration: BoxDecoration(color: AppConfig.mainColor),
+      markerDecoration: BoxDecoration(color: PictoColors.primary),
     );
   }
 

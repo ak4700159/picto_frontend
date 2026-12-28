@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_result_image.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 
-import '../../config/app_config.dart';
 import '../../models/comfyui_result_photo.dart';
 import 'comfyui_view_model.dart';
 import 'recent_result_photos.dart';
@@ -59,7 +59,7 @@ class UpscalingScreen extends StatelessWidget {
               children: [
                 Icon(
                   Icons.photo,
-                  color: AppConfig.mainColor,
+                  color: PictoColors.primary,
                 ),
                 Row(
                   children: [
@@ -155,7 +155,7 @@ class UpscalingScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 CircularProgressIndicator(
-                  color: AppConfig.mainColor,
+                  color: PictoColors.primary,
                 ),
                 Padding(
                   padding: const EdgeInsets.all(10.0),

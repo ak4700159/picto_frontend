@@ -1,7 +1,7 @@
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/login/login_view_model.dart';
 import 'package:picto_frontend/utils/get_widget.dart';
 import 'package:picto_frontend/utils/validator.dart';
@@ -84,7 +84,7 @@ class LoginScreen extends StatelessWidget {
                   // 텍스트 버튼(login)
                   Container(
                     decoration: BoxDecoration(
-                      color: AppConfig.mainColor,
+                      color: PictoColors.primary,
                       borderRadius: BorderRadius.circular(25),
                     ),
                     height: widgetHeight * 0.07,
@@ -170,7 +170,7 @@ class LoginScreen extends StatelessWidget {
       return Transform.scale(
         scale: 0.5,
         child: CircularProgressIndicator(
-          color: AppConfig.backgroundColor,
+          color: Colors.white,
         ),
       );
     }

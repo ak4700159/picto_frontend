@@ -3,276 +3,168 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/validator.dart';
+import 'package:picto_frontend/widgets/loading_button.dart';
 
-import '../config/app_config.dart';
-import 'get_widget.dart';
+/// 화면을 옮겨도 안내 문구가 그대로 보이도록 앱 전체에서 하나만 쓴다. main.dart에서 등록한다.
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
-void showErrorPopup(String errorMsg) {
-  Get.dialog(
-    barrierDismissible: true,
-    AlertDialog(
-      contentPadding: EdgeInsets.all(10),
-      backgroundColor: Colors.white,
-      content: SingleChildScrollView(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+/// 잘 끝난 일을 화면 아래에 잠깐 알린다.
+void showMsgPopup(String message) {
+  messengerKey.currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 2500),
+        content: Row(
           children: [
-            Expanded(
-              flex: 1,
-              child: Icon(
-                Icons.info,
-                size: 30,
-                color: Colors.red,
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8.0),
-                child: Text(
-                  convertNaturalKorean(errorMsg),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.red,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-            ),
+            const Icon(Icons.check_circle, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
           ],
         ),
       ),
-    ),
+    );
+}
+
+/// 하지 못한 일과 그 이유를 알린다.
+void showErrorPopup(String message) {
+  _showPictoDialog(
+    icon: Icons.priority_high_rounded,
+    color: PictoColors.error,
+    tint: PictoColors.errorTint,
+    message: message,
+    actions: [FilledButton(onPressed: Get.back, child: const Text("확인"))],
   );
 }
 
-void showMsgPopup({required String msg, required double space}) {
-  Get.dialog(
-    barrierColor: Colors.transparent,
-    GestureDetector(
-      onTap: () {
-        Get.back();
-      },
-      child: Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.all(50),
-        child: Builder(
-          builder: (BuildContext context) {
-            return SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      boxShadow: [
-                        BoxShadow(
-                          blurRadius: 0.5,
-                          spreadRadius: 0.5,
-                          color: Colors.grey.shade400,
-                          offset: Offset(0, 5),
-                        )
-                      ],
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: Icon(
-                            Icons.info,
-                            size: 30,
-                            color: AppConfig.mainColor,
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Text(
-                              convertNaturalKorean(msg),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.black,
-                                fontFamily: "NotoSansKR",
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    height: MediaQuery.sizeOf(context).height * space,
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    ),
-  );
-}
-
-/// 예/아니요를 묻는 창. "아니요"를 누르면 창만 닫힌다.
-void showSelectionDialog({
-  required BuildContext context,
-  required String content,
-  required VoidCallback positiveEvent,
+/// 할지 말지 묻는다. 확인을 누르면 창을 닫은 뒤에 [onConfirm]을 부른다.
+/// 지우거나 나가는 것처럼 되돌릴 수 없는 일이면 [destructive]를 켠다.
+void showConfirmDialog({
+  required String title,
+  String? message,
+  required String confirmText,
+  bool destructive = false,
+  required VoidCallback onConfirm,
 }) {
-  double width = MediaQuery.sizeOf(context).width;
-  double height = MediaQuery.sizeOf(context).height;
-  Get.dialog(
-    Dialog(
-      insetPadding: EdgeInsets.all(0),
-      child: Container(
-        width: width * 0.8,
-        height: height * 0.16,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: Colors.white,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(4.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 12.0),
-                child: Text(
-                  content,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.black,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: height * 0.01,
-              ),
-              SizedBox(
-                width: width * 0.7,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: Colors.black, width: 1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            backgroundColor: AppConfig.mainColor,
-                          ),
-                          onPressed: positiveEvent,
-                          child: Text(
-                            "네",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: Colors.black, width: 1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            backgroundColor: Colors.white,
-                          ),
-                          onPressed: () => Get.back(),
-                          child: Text(
-                            "아니요",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.black,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+  final color = destructive ? PictoColors.error : PictoColors.primary;
+  _showPictoDialog(
+    icon: destructive ? Icons.priority_high_rounded : Icons.question_mark_rounded,
+    color: color,
+    tint: destructive ? PictoColors.errorTint : PictoColors.primaryTint,
+    title: title,
+    message: message,
+    actions: [
+      OutlinedButton(onPressed: Get.back, child: const Text("취소")),
+      FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: color),
+        onPressed: () {
+          Get.back();
+          onConfirm();
+        },
+        child: Text(confirmText),
       ),
-    ),
+    ],
   );
+}
+
+void _showPictoDialog({
+  required IconData icon,
+  required Color color,
+  required Color tint,
+  String? title,
+  String? message,
+  required List<Widget> actions,
+}) {
+  Get.dialog(Builder(builder: (context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _DialogFrame(children: [
+      CircleAvatar(
+        radius: 24,
+        backgroundColor: tint,
+        child: Icon(icon, color: color, size: 24),
+      ),
+      const SizedBox(height: 16),
+      if (title != null) Text(title, style: textTheme.titleMedium, textAlign: TextAlign.center),
+      if (title != null && message != null) const SizedBox(height: 6),
+      if (message != null)
+        Text(
+          message,
+          style: title == null
+              ? textTheme.bodyLarge
+              : textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+          textAlign: TextAlign.center,
+        ),
+      const SizedBox(height: 24),
+      _DialogActions(actions),
+    ]);
+  }));
 }
 
 /// 비밀번호를 다시 정할 수 있는 링크를 메일로 받는 창
 void showPasswordResetMailPopup() {
-  _showInputPopup(
-    fields: [
-      _InputField(
-          label: "계정 이메일", validator: emailValidator, keyboardType: TextInputType.emailAddress),
-    ],
-    submitText: "재설정 메일 보내기",
-    onSubmit: (values) => UserManagerApi().sendPasswordReset(values[0]),
-    successMsg: "비밀번호를 다시 정할 수 있는 링크를 이메일로 보냈습니다.",
-    failureMsg: "메일을 보내지 못했습니다.",
+  Get.dialog(
+    barrierDismissible: false,
+    _InputPopup(
+      title: "비밀번호 재설정",
+      description: "가입한 이메일로 비밀번호를 다시 정할 수 있는 링크를 보내드려요.",
+      fields: const [
+        _InputField(
+          label: "이메일",
+          validator: emailValidator,
+          keyboardType: TextInputType.emailAddress,
+        ),
+      ],
+      submitText: "메일 보내기",
+      onSubmit: (values) => UserManagerApi().sendPasswordReset(values[0]),
+      successMsg: "비밀번호를 다시 정할 수 있는 링크를 이메일로 보냈습니다.",
+      failureMsg: "메일을 보내지 못했습니다.",
+    ),
   );
 }
 
 /// 비밀번호를 바꾸는 창
 void showPasswordChangePopup() {
-  _showInputPopup(
-    fields: [
-      _InputField(label: "사용중인 비밀번호", validator: passwdValidator, obscureText: true),
-      _InputField(label: "새로운 비밀번호 작성", validator: newPasswdValidator, obscureText: true),
-    ],
-    submitText: "비밀번호 적용",
-    onSubmit: (values) =>
-        UserManagerApi().changePassword(oldPassword: values[0], newPassword: values[1]),
-    successMsg: "비밀번호 변경에 성공하였습니다!",
-    failureMsg: "비밀번호를 변경하지 못했습니다.",
+  Get.dialog(
+    barrierDismissible: false,
+    _InputPopup(
+      title: "비밀번호 변경",
+      fields: const [
+        _InputField(label: "지금 비밀번호", validator: passwdValidator, obscureText: true),
+        _InputField(label: "새 비밀번호", validator: newPasswdValidator, obscureText: true),
+      ],
+      submitText: "변경",
+      onSubmit: (values) =>
+          UserManagerApi().changePassword(oldPassword: values[0], newPassword: values[1]),
+      successMsg: "비밀번호를 변경했습니다.",
+      failureMsg: "비밀번호를 변경하지 못했습니다.",
+    ),
   );
 }
 
 /// 비밀번호를 확인하고 계정을 삭제하는 창
 void showWithdrawPopup({required VoidCallback onDeleted}) {
-  _showInputPopup(
-    description: "계정을 삭제하면 올린 사진과 폴더도 모두 사라지며 되돌릴 수 없습니다.",
-    fields: [
-      _InputField(label: "비밀번호 확인", validator: passwdValidator, obscureText: true),
-    ],
-    submitText: "계정 삭제",
-    onSubmit: (values) => UserManagerApi().withdraw(password: values[0]),
-    onSuccess: onDeleted,
-    successMsg: "계정이 삭제되었습니다.",
-    failureMsg: "계정을 삭제하지 못했습니다.",
+  Get.dialog(
+    barrierDismissible: false,
+    _InputPopup(
+      title: "계정 삭제",
+      description: "올린 사진과 폴더도 모두 사라지며 되돌릴 수 없습니다.",
+      fields: const [
+        _InputField(label: "비밀번호 확인", validator: passwdValidator, obscureText: true),
+      ],
+      submitText: "삭제",
+      destructive: true,
+      onSubmit: (values) => UserManagerApi().withdraw(password: values[0]),
+      onSuccess: onDeleted,
+      successMsg: "계정이 삭제되었습니다.",
+      failureMsg: "계정을 삭제하지 못했습니다.",
+    ),
   );
 }
 
 class _InputField {
-  _InputField({
+  const _InputField({
     required this.label,
     required this.validator,
     this.keyboardType,
@@ -285,44 +177,25 @@ class _InputField {
   final bool obscureText;
 }
 
-void _showInputPopup({
-  String? description,
-  required List<_InputField> fields,
-  required String submitText,
-  required Future<void> Function(List<String> values) onSubmit,
-  VoidCallback? onSuccess,
-  required String successMsg,
-  required String failureMsg,
-}) {
-  Get.dialog(
-    barrierDismissible: false,
-    _InputPopup(
-      description: description,
-      fields: fields,
-      submitText: submitText,
-      onSubmit: onSubmit,
-      onSuccess: onSuccess,
-      successMsg: successMsg,
-      failureMsg: failureMsg,
-    ),
-  );
-}
-
 // 값을 입력받아 서버에 보내고 결과를 알려 주는 창
 class _InputPopup extends StatefulWidget {
   const _InputPopup({
-    required this.description,
+    required this.title,
+    this.description,
     required this.fields,
     required this.submitText,
+    this.destructive = false,
     required this.onSubmit,
-    required this.onSuccess,
+    this.onSuccess,
     required this.successMsg,
     required this.failureMsg,
   });
 
+  final String title;
   final String? description;
   final List<_InputField> fields;
   final String submitText;
+  final bool destructive;
   final Future<void> Function(List<String> values) onSubmit;
 
   // 창을 닫은 뒤에 할 일
@@ -354,7 +227,7 @@ class _InputPopupState extends State<_InputPopup> {
       await widget.onSubmit([for (final controller in _controllers) controller.text]);
       if (mounted) Get.back();
       widget.onSuccess?.call();
-      showMsgPopup(msg: widget.successMsg, space: 0.4);
+      showMsgPopup(widget.successMsg);
     } on DioException catch (e) {
       if (mounted) setState(() => _sending = false);
       showErrorPopup(errorMessage(e, widget.failureMsg));
@@ -363,177 +236,161 @@ class _InputPopupState extends State<_InputPopup> {
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
-    return Dialog(
-      insetPadding: EdgeInsets.all(0),
-      child: Container(
-        padding: EdgeInsets.all(8),
-        width: screen.width * 0.9,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: Colors.white,
-        ),
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.description != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(widget.description!, style: _textStyle(Colors.black)),
-                  ),
-                for (int i = 0; i < widget.fields.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.all(5.0),
-                    child: TextFormField(
-                      controller: _controllers[i],
-                      keyboardType: widget.fields[i].keyboardType,
-                      obscureText: widget.fields[i].obscureText,
-                      style: _textStyle(Colors.black),
-                      decoration: getCustomInputDecoration(
-                        label: widget.fields[i].label,
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                      validator: widget.fields[i].validator,
-                    ),
-                  ),
-                Row(
-                  children: [
-                    _button(
-                      height: screen.height * 0.06,
-                      color: AppConfig.mainColor,
-                      onPressed: _submit,
-                      child: _sending
-                          ? SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 1),
-                            )
-                          : Text(widget.submitText, style: _textStyle(Colors.white)),
-                    ),
-                    _button(
-                      height: screen.height * 0.06,
-                      color: Colors.red,
-                      onPressed: () => Get.back(),
-                      child: Text("취소", style: _textStyle(Colors.white)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    final textTheme = Theme.of(context).textTheme;
+    return Form(
+      key: _formKey,
+      child: _DialogFrame(children: [
+        Text(widget.title, style: textTheme.titleMedium, textAlign: TextAlign.center),
+        if (widget.description != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.description!,
+            style: textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+            textAlign: TextAlign.center,
           ),
-        ),
-      ),
+        ],
+        const SizedBox(height: 20),
+        for (final (i, field) in widget.fields.indexed) ...[
+          TextFormField(
+            controller: _controllers[i],
+            autofocus: i == 0,
+            keyboardType: field.keyboardType,
+            obscureText: field.obscureText,
+            textInputAction:
+                i == widget.fields.length - 1 ? TextInputAction.done : TextInputAction.next,
+            onFieldSubmitted: i == widget.fields.length - 1 ? (_) => _submit() : null,
+            decoration: InputDecoration(labelText: field.label),
+            validator: field.validator,
+          ),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 12),
+        _DialogActions([
+          OutlinedButton(onPressed: _sending ? null : Get.back, child: const Text("취소")),
+          LoadingButton(
+            label: widget.submitText,
+            loading: _sending,
+            color: widget.destructive ? PictoColors.error : null,
+            onPressed: _submit,
+          ),
+        ]),
+      ]),
     );
   }
+}
 
-  TextStyle _textStyle(Color color) => TextStyle(
-        fontSize: 12,
-        fontFamily: "NotoSansKR",
-        fontWeight: FontWeight.w600,
-        color: color,
-      );
+// 안내 창의 공통 모양
+class _DialogFrame extends StatelessWidget {
+  const _DialogFrame({required this.children});
 
-  Widget _button({
-    required double height,
-    required Color color,
-    required VoidCallback onPressed,
-    required Widget child,
-  }) {
-    return Expanded(
-      child: Container(
-        height: height,
-        margin: const EdgeInsets.all(8),
-        child: FloatingActionButton(
-          heroTag: null,
-          onPressed: onPressed,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-          backgroundColor: color,
-          child: child,
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: children,
+          ),
         ),
       ),
     );
   }
 }
 
-void showGuidePopup(String msg) {
-  final List<String> lines = msg.split('\n');
-  final List<InlineSpan> spans = [];
+class _DialogActions extends StatelessWidget {
+  const _DialogActions(this.buttons);
 
-  bool nextLineBold = false;
+  final List<Widget> buttons;
 
-  for (int i = 0; i < lines.length; i++) {
-    final currentLine = lines[i].trim();
-
-    // 이전 줄과 현재 줄이 모두 비어있으면 다음 줄을 강조 대상으로 지정
-    if (i > 0 && lines[i - 1].trim().isEmpty && currentLine.isNotEmpty || i == 0) {
-      nextLineBold = true;
-    }
-
-    // 줄 스타일 결정
-    final TextStyle style = TextStyle(
-      fontSize: nextLineBold
-          ? lines.length - 1 == i
-              ? 13
-              : 14
-          : 12,
-      fontWeight: nextLineBold ? FontWeight.w500 : FontWeight.w300,
-      color: Colors.black,
-      fontFamily: "NotoSansKR",
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 8,
+      children: [for (final button in buttons) Expanded(child: button)],
     );
-
-    String addNull = lines.length - 1 == i ? "" : "\n";
-    spans.add(TextSpan(text: currentLine + addNull, style: style));
-
-    // 강조는 단 한 줄만, 이후에는 false로 초기화
-    nextLineBold = false;
   }
+}
 
-  Get.dialog(
-    AlertDialog(
-      titlePadding: EdgeInsets.all(10),
-      contentPadding: EdgeInsets.only(
-        bottom: 25,
-        left: 18,
-        right: 18,
-      ),
-      backgroundColor: Colors.white,
-      title: Container(
-        decoration: BoxDecoration(
-            border: Border(
-          bottom: BorderSide(
-            width: 1,
-            color: Colors.grey,
-          ),
-        )),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+/// 픽토리가 써 준 글처럼 긴 안내를 보여준다. 빈 줄 다음에 오는 첫 줄은 소제목으로 굵게 보여준다.
+void showGuidePopup(String text) {
+  final lines = text.trim().split('\n').map((line) => line.trim()).toList();
+  showPictoSheet(
+    title: "촬영 가이드",
+    builder: (context) {
+      final textTheme = Theme.of(context).textTheme;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(pagePadding, 4, pagePadding, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.bookmark),
-            const Text(
-              '가이드라인',
-              style: TextStyle(
-                color: AppConfig.mainColor,
-                fontFamily: "NotoSansKR",
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            IconButton(
-                padding: EdgeInsets.all(0),
-                onPressed: () => Get.back(),
-                icon: Icon(Icons.cancel_outlined)),
+            for (final (i, line) in lines.indexed)
+              if (line.isEmpty)
+                const SizedBox(height: 14)
+              else
+                Text(
+                  line,
+                  style: i == 0 || lines[i - 1].isEmpty
+                      ? textTheme.titleSmall?.copyWith(height: 1.8)
+                      : textTheme.bodyMedium,
+                ),
           ],
         ),
-      ),
-      content: SingleChildScrollView(
-        child: RichText(
-          text: TextSpan(children: spans),
-          textAlign: TextAlign.start,
+      );
+    },
+  );
+}
+
+/// 아래에서 올라오는 창. 내용이 길면 [builder]가 스크롤되는 위젯을 돌려준다.
+/// 화면 높이의 [maxHeight]배까지 커지며, [expand]를 켜면 처음부터 그 높이로 연다.
+Future<void> showPictoSheet({
+  String? title,
+  double maxHeight = 0.85,
+  bool expand = false,
+  required WidgetBuilder builder,
+}) {
+  return Get.bottomSheet<void>(
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: PictoRadius.sheet),
+    clipBehavior: Clip.antiAlias,
+    Builder(builder: (context) {
+      final height = MediaQuery.sizeOf(context).height * maxHeight;
+      return SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: height, minHeight: expand ? height : 0),
+          child: Column(
+            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 끌어내려서 닫을 수 있다는 표시
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10, bottom: 14),
+                  width: 40,
+                  height: 4,
+                  decoration: const BoxDecoration(
+                    color: PictoColors.line,
+                    borderRadius: PictoRadius.small,
+                  ),
+                ),
+              ),
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(pagePadding, 0, pagePadding, 14),
+                  child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+                ),
+              Flexible(child: builder(context)),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    }),
   );
 }

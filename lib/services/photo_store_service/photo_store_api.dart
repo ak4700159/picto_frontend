@@ -6,7 +6,20 @@ import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/auth_session.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_cache.dart';
+
+/// 내려받을 사진의 크기. 원본의 가로와 세로에 곱하는 값이다.
+/// 크기의 종류가 적을수록 서버와 앱이 이미 만들어 둔 사진을 다시 쓰는 일이 많아진다.
+enum PhotoSize {
+  avatar(0.1), // 프로필 사진
+  thumbnail(0.3), // 목록과 마커
+  preview(0.5), // 두 줄로 크게 보여주는 목록
+  original(1); // 사진 상세 화면
+
+  const PhotoSize(this.scale);
+
+  final double scale;
+}
 
 /// 사진 저장 서버
 class PhotoStoreApi {
@@ -18,9 +31,20 @@ class PhotoStoreApi {
 
   final _dio = createPictoDio(timeout: const Duration(seconds: 20));
   static const _path = "/photo-store";
+  final _cache = PhotoCache<(int, PhotoSize)>(maxBytes: 64 * 1024 * 1024);
 
-  // 사진 내려받기. 실패하면 null을 돌려주고, 다음에 다시 받을 수 있게 한다.
-  Future<Uint8List?> downloadPhoto({required int photoId, required double scale}) async {
+  // 이미 받아 둔 사진. 없으면 null
+  Uint8List? cachedPhoto({required int photoId, required PhotoSize size}) =>
+      _cache[(photoId, size)];
+
+  // 사진 내려받기. 한 번 받은 사진은 다시 받지 않는다. 실패하면 null을 돌려준다.
+  Future<Uint8List?> downloadPhoto({required int photoId, required PhotoSize size}) =>
+      _cache.get((photoId, size), () => _download(photoId, size.scale));
+
+  // 로그아웃하면 다음 사용자에게 보이지 않도록 받아 둔 사진을 모두 지운다.
+  void clearCache() => _cache.clear();
+
+  Future<Uint8List?> _download(int photoId, double scale) async {
     try {
       final response = await _dio.get<List<int>>(
         "$_path/photos/download/$photoId",
@@ -28,16 +52,6 @@ class PhotoStoreApi {
         options: Options(responseType: ResponseType.bytes),
       );
       return Uint8List.fromList(response.data!);
-    } on DioException {
-      return null;
-    }
-  }
-
-  // 사용자의 프로필 사진. 사진이 없거나 받지 못하면 null
-  Future<Uint8List?> downloadUserProfile({required int userId, required double scale}) async {
-    try {
-      final photoId = await UserManagerApi().getProfilePhotoId(userId: userId);
-      return photoId == null ? null : await downloadPhoto(photoId: photoId, scale: scale);
     } on DioException {
       return null;
     }
@@ -62,6 +76,9 @@ class PhotoStoreApi {
       "$_path/photos/$photoId",
       queryParameters: {"userId": AuthSession().ownerId},
     );
+    for (final size in PhotoSize.values) {
+      _cache.remove((photoId, size));
+    }
   }
 
   // 저장한 액자 목록

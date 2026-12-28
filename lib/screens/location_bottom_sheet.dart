@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/utils/functions.dart';
@@ -35,7 +35,7 @@ void showLocationBottomSheet(BuildContext context) {
                 children: [
                   Icon(
                     Icons.filter_frames,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     size: 22,
                   ),
                   Text(
@@ -89,7 +89,7 @@ void showLocationBottomSheet(BuildContext context) {
                 "현재 위치 저장",
                 style: TextStyle(
                   fontSize: 15,
-                  color: AppConfig.mainColor,
+                  color: PictoColors.primary,
                   fontFamily: "NotoSansKR",
                   fontWeight: FontWeight.w700,
                 ),

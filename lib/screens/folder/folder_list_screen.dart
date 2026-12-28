@@ -1,237 +1,159 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
-
-import '../../config/app_config.dart';
-import '../../models/folder.dart';
-import '../../services/api_client.dart';
-import '../../utils/popup.dart';
-import '../profile/profile_view_model.dart';
+import 'package:picto_frontend/screens/main_frame.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/empty_view.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
+import 'package:picto_frontend/widgets/section_title.dart';
 
 class FolderListScreen extends StatelessWidget {
-  FolderListScreen({super.key});
-
-  final profileViewModel = Get.find<ProfileViewModel>();
-  final folderViewModel = Get.find<FolderViewModel>();
+  const FolderListScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final viewModel = Get.find<FolderViewModel>();
     return Scaffold(
       appBar: AppBar(
-        scrolledUnderElevation: 0,
-        titleSpacing: 1,
-        backgroundColor: Colors.white,
-        // 제목
-        centerTitle: true,
-        title: Padding(
-          padding: const EdgeInsets.only(left: 8.0),
-          child: Container(
-            padding: EdgeInsets.all(4),
-            child: Obx(() => Text(
-                  "${profileViewModel.accountName.value}의 폴더",
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 2,
-                  style: TextStyle(
-                    fontFamily: "NotoSansKR",
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black,
-                  ),
-                )),
-          ),
-        ),
         automaticallyImplyLeading: false,
-        // 메뉴 버튼
+        centerTitle: false,
+        titleSpacing: pagePadding,
+        title: const Text("폴더"),
         actions: [
-          PopupMenuButton<String>(
-            padding: EdgeInsets.all(0),
-            menuPadding: EdgeInsets.all(0),
-            color: Colors.white,
-            icon: const Icon(Icons.more_vert, color: AppConfig.mainColor),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                padding: EdgeInsets.all(4),
-                onTap: () => Get.toNamed('/folder/create'),
-                child: Row(
-                  children: [
-                    Icon(Icons.create_new_folder, color: AppConfig.mainColor),
-                    const Text(
-                      "  폴더 생성",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.black,
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                padding: EdgeInsets.all(4),
-                onTap: () => Get.toNamed('/folder/invite'),
-                child: Row(
-                  children: [
-                    Icon(Icons.mail_lock, color: AppConfig.mainColor),
-                    Text(
-                      "  초대 알림 확인",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.black,
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          )
-        ],
-      ),
-      body: Obx(() => _getFolderList(context)),
-    );
-  }
-
-  // 폴더 위젯
-  Widget _getFolderWidget(Folder folder) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(width: 1, color: Colors.grey),
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
           IconButton(
-            onPressed: () {
-              // 폴더 사진 화면 이동
-              if (folderViewModel.currentFolder.value != folder) {
-                folderViewModel.changeFolder(folder);
-              }
-              Get.toNamed('/folder', arguments: {"folder": folder});
-            },
-            icon: Icon(
-              folder.isDefault ? Icons.person : Icons.folder,
-              color: folder.isDefault
-                  ? Colors.black
-                  : folder.users.length <= 1
-                      ? AppConfig.mainColor
-                      : Colors.blue,
-              weight: 1,
-              size: 60,
-            ),
+            tooltip: "받은 초대",
+            icon: const Icon(Icons.mail_outline),
+            onPressed: () => Get.toNamed('/folder/invite'),
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 4.0, right: 4.0),
-            child: Text(
-              folder.name,
-              style: TextStyle(fontWeight: FontWeight.bold, overflow: TextOverflow.ellipsis),
-            ),
+          IconButton(
+            tooltip: "폴더 만들기",
+            icon: const Icon(Icons.create_new_folder_outlined),
+            onPressed: () => Get.toNamed('/folder/create'),
           ),
+          const SizedBox(width: 8),
         ],
       ),
-    );
-  }
-
-  Widget _getFolderList(BuildContext context) {
-    // 기본 폴더가 맨 앞에 오고, 나머지는 오래된 순서로 보여준다.
-    final folders = folderViewModel.folders.values.toList()
-      ..sort((a, b) {
-        if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
-        return a.sharedDatetime.compareTo(b.sharedDatetime);
-      });
-    // 나 혼자 쓰는 폴더는 내 폴더, 둘 이상이 쓰는 폴더는 공유 폴더로 나눈다.
-    bool isMyFolder(Folder folder) => folder.isDefault || folder.users.length <= 1;
-    final myFolders = folders.where(isMyFolder).toList();
-    final sharedFolders = folders.where((folder) => !isMyFolder(folder)).toList();
-    double height = MediaQuery.sizeOf(context).height;
-    double width = MediaQuery.sizeOf(context).width;
-
-    return RefreshIndicator(
-      displacement: 20,
-      backgroundColor: Colors.white,
-      color: AppConfig.mainColor,
-      onRefresh: _refresh,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              height: height * 0.4,
-              child: GridView.builder(
-                padding: const EdgeInsets.all(10),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: myFolders.length,
-                itemBuilder: (context, index) {
-                  return _getFolderWidget(myFolders[index]);
-                },
-              ),
-            ),
-            Column(
-              children: [
-                Text(
-                  "내 폴더",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w400,
-                    fontFamily: "NotoSansKR",
-                    color: Colors.grey,
-                    fontSize: 13,
+      body: RefreshIndicator(
+        onRefresh: () => _refresh(viewModel),
+        child: Obx(() {
+          // 기본 폴더가 맨 앞에 오고, 나머지는 오래된 순서로 보여준다.
+          final folders = viewModel.folders.values.toList()
+            ..sort((a, b) {
+              if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
+              return a.sharedDatetime.compareTo(b.sharedDatetime);
+            });
+          final myFolders = folders.where((folder) => !folder.isShared).toList();
+          final sharedFolders = folders.where((folder) => folder.isShared).toList();
+          return CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: SectionTitle("내 폴더", count: myFolders.length)),
+              _FolderGrid(folders: myFolders),
+              SliverToBoxAdapter(child: SectionTitle("공유 폴더", count: sharedFolders.length)),
+              if (sharedFolders.isEmpty)
+                const SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: Icons.group_outlined,
+                    title: "아직 공유 폴더가 없어요",
+                    message: "폴더에 친구를 초대하면 함께 사진을 모으고 대화할 수 있어요.",
                   ),
-                ),
-                Container(
-                  margin: EdgeInsets.all(4),
-                  padding: EdgeInsets.all(20),
-                  height: 3.0,
-                  width: width * 0.8,
-                  color: Colors.grey.shade200,
-                ),
-                Text(
-                  "공유 폴더",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w400,
-                    fontFamily: "NotoSansKR",
-                    color: Colors.grey,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(
-              height: height * 0.4,
-              child: GridView.builder(
-                padding: const EdgeInsets.all(10),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: sharedFolders.length,
-                itemBuilder: (context, index) {
-                  return _getFolderWidget(sharedFolders[index]);
-                },
-              ),
-            ),
-            SizedBox(
-              height: height * 0.2,
-            ),
-          ],
-        ),
+                )
+              else
+                _FolderGrid(folders: sharedFolders),
+              const SliverPadding(padding: EdgeInsets.only(bottom: bottomBarHeight + 40)),
+            ],
+          );
+        }),
       ),
     );
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh(FolderViewModel viewModel) async {
     try {
-      await folderViewModel.resetFolder();
+      await viewModel.resetFolder();
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, "폴더를 불러오지 못했습니다."));
     }
+  }
+}
+
+class _FolderGrid extends StatelessWidget {
+  const _FolderGrid({required this.folders});
+
+  final List<Folder> folders;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 220,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.82,
+        ),
+        itemCount: folders.length,
+        itemBuilder: (context, index) => _FolderCard(folder: folders[index]),
+      ),
+    );
+  }
+}
+
+class _FolderCard extends StatelessWidget {
+  const _FolderCard({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final cover = folder.latestPhotos.firstOrNull;
+    void open() {
+      Get.find<FolderViewModel>().changeFolder(folder);
+      Get.toNamed('/folder', arguments: {"folder": folder});
+    }
+
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: cover != null
+                ? PhotoThumbnail(photoId: cover.photoId, size: PhotoSize.preview, onTap: open)
+                : Material(
+                    color: PictoColors.primaryTint,
+                    borderRadius: PictoRadius.medium,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: open,
+                      child: const Center(
+                        child: Icon(Icons.folder, size: 44, color: PictoColors.primary),
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            folder.displayName,
+            style: textTheme.titleSmall,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            [
+              "사진 ${folder.photos.length}장",
+              if (folder.isShared) "${folder.users.length}명",
+            ].join(" · "),
+            style: textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }

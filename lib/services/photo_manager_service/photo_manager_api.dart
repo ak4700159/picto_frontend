@@ -16,10 +16,11 @@ class PhotoManagerApi {
 
   int? get _userId => AuthSession().ownerId;
 
-  Future<List<Photo>> _getPhotos(String path, Map<String, dynamic> request) async {
-    final response = await _dio.get(path, data: {"senderId": _userId, ...request});
-    return (response.data as List).map((json) => Photo.fromJson(json)).toList();
-  }
+  Future<List<Photo>> _getPhotos(String path, Map<String, dynamic> request) async =>
+      _toPhotos(await _dio.get(path, data: {"senderId": _userId, ...request}));
+
+  List<Photo> _toPhotos(Response response) =>
+      (response.data as List).map((json) => Photo.fromJson(json)).toList();
 
   // 반경 5km 안의 사진 조회
   Future<List<Photo>> getAroundPhotos() => _getPhotos("$_path/around", {});
@@ -28,16 +29,18 @@ class PhotoManagerApi {
   Future<List<Photo>> getRepresentative({required String locationType, required int count}) =>
       _getPhotos("$_path/representative", {"locationType": locationType, "count": count});
 
-  // 한 지역의 사진을 무작위로 조회
-  Future<List<Photo>> getRandomPhotosByLocation({
-    required String locationName,
+  // 이 사진과 같은 지역(locationType: large, middle, small)의 다른 사진을 무작위로 조회
+  Future<List<Photo>> getPhotosInSameRegion({
+    required int photoId,
+    required String locationType,
     required int count,
-  }) =>
-      _getPhotos("$_path/representative", {
-        "eventType": "random",
-        "locationName": locationName,
+  }) async =>
+      _toPhotos(await _dio.get("$_path/region", queryParameters: {
+        "userId": _userId,
+        "photoId": photoId,
+        "locationType": locationType,
         "count": count,
-      });
+      }));
 
   // 사진 한 장 조회. 삭제되었거나 볼 수 없는 사진이면 null
   Future<Photo?> getPhoto({required int photoId}) async {
@@ -45,18 +48,9 @@ class PhotoManagerApi {
     return photos.isEmpty ? null : photos.first;
   }
 
-  // 좋아요 누른 사진 전체 조회. 한 장을 못 불러와도 나머지는 보여준다.
-  Future<List<Photo>> getLikePhotos() async {
-    final response = await _dio.get("$_path/likes", queryParameters: {"userId": _userId});
-    final photos = await Future.wait((response.data as List).map((photoId) async {
-      try {
-        return await getPhoto(photoId: photoId);
-      } on DioException {
-        return null;
-      }
-    }));
-    return photos.nonNulls.toList();
-  }
+  // 좋아요 누른 사진 전체 조회. 최근에 누른 사진부터
+  Future<List<Photo>> getLikePhotos() async =>
+      _toPhotos(await _dio.get("$_path/likes", queryParameters: {"userId": _userId}));
 
   // 좋아요 누르기. 이미 눌렀으면 취소된다.
   Future<void> clickLike({required int photoId}) async {

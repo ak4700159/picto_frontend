@@ -1,7 +1,7 @@
 import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/utils/functions.dart';
@@ -128,7 +128,7 @@ class ChatbotBubble extends StatelessWidget {
                     msg.content,
                     style: TextStyle(
                       fontSize: 12,
-                      color: AppConfig.mainColor,
+                      color: PictoColors.primary,
                       fontFamily: "NotoSansKR",
                       fontWeight: FontWeight.w300,
                     ),
@@ -168,7 +168,7 @@ class ChatbotBubble extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(vertical: 2),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: msg.isMe ? Colors.grey : AppConfig.mainColor,
+                  color: msg.isMe ? Colors.grey : PictoColors.primary,
                   borderRadius: BorderRadius.only(
                     topLeft: Radius.circular(5),
                     topRight: Radius.circular(30),
@@ -268,7 +268,7 @@ class ChatbotBubble extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(vertical: 2),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: msg.isMe ? Colors.grey : AppConfig.mainColor,
+                  color: msg.isMe ? Colors.grey : PictoColors.primary,
                   borderRadius: BorderRadius.only(
                     topLeft: Radius.circular(5),
                     topRight: Radius.circular(30),
@@ -330,7 +330,7 @@ class ChatbotBubble extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(vertical: 2),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppConfig.mainColor,
+                  color: PictoColors.primary,
                   borderRadius: BorderRadius.only(
                     topLeft: Radius.circular(5),
                     topRight: Radius.circular(30),

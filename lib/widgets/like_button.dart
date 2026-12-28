@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -86,7 +86,7 @@ class _LikeButtonState extends State<LikeButton> {
             onPressed: _click,
             icon: Icon(
               _isLiked! ? Icons.favorite : Icons.favorite_border,
-              color: _isLiked! ? AppConfig.mainColor : Colors.grey,
+              color: _isLiked! ? PictoColors.primary : Colors.grey,
             ),
           ),
           Text(

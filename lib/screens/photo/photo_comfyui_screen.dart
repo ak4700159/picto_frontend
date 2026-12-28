@@ -46,7 +46,7 @@ class PhotoComfyuiScreen extends StatelessWidget {
                       name: "flutter_image_${DateTime.now().millisecondsSinceEpoch}",
                     );
                     if (result is Map && result["isSuccess"] == true) {
-                      showMsgPopup(msg: "최근 항목에 사진이 저장되었습니다!", space: 0.4);
+                      showMsgPopup("최근 항목에 사진이 저장되었습니다!");
                     } else {
                       showErrorPopup("사진을 저장하지 못했습니다.");
                     }

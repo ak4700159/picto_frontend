@@ -147,10 +147,4 @@ class UserManagerApi {
     final response = await _dio.get("$_path/users/$userId");
     return User.fromJson(response.data);
   }
-
-  // 프로필 사진의 번호. 사진이 없으면 null
-  Future<int?> getProfilePhotoId({required int userId}) async {
-    final response = await _dio.get("$_path/profile/photo", queryParameters: {"userId": userId});
-    return int.tryParse(response.data.toString());
-  }
 }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/calendar/picto_calendar.dart';
 
-import '../../config/app_config.dart';
 import 'calendar_event_tile.dart';
 import 'calendar_view_model.dart';
 
@@ -24,7 +24,7 @@ class CalendarScreen extends StatelessWidget {
           children: [
             Icon(
               Icons.calendar_month,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
               size: 30,
             ),
             Text(

@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/config/user_config.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
@@ -24,8 +24,11 @@ class GoogleMapViewModel extends GetxController {
   // 현재 위치를 모를 때 지도를 여는 곳(서울시청)
   static const LatLng _defaultPosition = LatLng(37.5666, 126.9784);
 
-  // 화면 중심이 이만큼(m) 움직이면 사진을 다시 불러온다.
+  // 내가 이만큼(m) 움직이면 내 주변 사진을 다시 불러온다.
   static const double _reloadDistance = 500;
+
+  // 이 시간이 지나면 새로 올라온 사진이 있을 수 있으므로 다시 불러온다.
+  static const Duration _maxAge = Duration(minutes: 1);
 
   // 내 주변 사진을 보여주는 반경(m)
   static const double aroundRadius = 5000;
@@ -45,8 +48,9 @@ class GoogleMapViewModel extends GetxController {
   // 지도가 보고 있는 곳
   late CameraPosition currentCameraPos = CameraPosition(target: positionOrDefault, zoom: 14);
 
-  // 사진을 마지막으로 불러온 곳
-  CameraPosition? _loadedCameraPos;
+  // 보여줄 사진의 종류(_photoSource) -> 마지막으로 불러온 시각
+  final Map<String, DateTime> _loadedAt = {};
+  LatLng? _aroundCenter;
 
   // 서버에서 받은 사진
   Set<PictoMarker> _aroundPhotos = {};
@@ -56,8 +60,10 @@ class GoogleMapViewModel extends GetxController {
   final RxSet<Marker> currentMarkers = <Marker>{}.obs;
   BitmapDescriptor? _userIcon;
 
-  // 늦게 끝난 이전 요청이 새 결과를 덮어쓰지 않도록 요청마다 번호를 매긴다.
-  int _lastLoad = 0;
+  // 필터를 바꾸거나 로그아웃하면 늘어난다. 그 전에 보낸 요청의 결과는 버린다.
+  int _generation = 0;
+
+  // 늦게 그린 마커가 새 마커를 덮어쓰지 않도록 그릴 때마다 번호를 매긴다.
   int _lastShow = 0;
 
   /// 확대한 정도에 따라 대표 사진을 뽑는 지역의 크기가 달라진다.
@@ -75,6 +81,9 @@ class GoogleMapViewModel extends GetxController {
         position != null &&
         distance(currentCameraPos.target, position) < aroundRadius;
   }
+
+  // 서버에서 받을 사진은 보고 있는 곳이 아니라 이 값에 따라서만 달라진다.
+  String get _photoSource => _showsAroundPhotos ? "around" : currentStep;
 
   @override
   void onInit() {
@@ -167,7 +176,7 @@ class GoogleMapViewModel extends GetxController {
         SizedBox(
           height: 25,
           child: FloatingActionButton(
-            backgroundColor: AppConfig.mainColor,
+            backgroundColor: PictoColors.primary,
             heroTag: "Pos info",
             onPressed: () {},
             child: Text(
@@ -198,12 +207,18 @@ class GoogleMapViewModel extends GetxController {
 
   // 움직임이 끝났을 때 호출
   void onCameraIdle() {
-    final loaded = _loadedCameraPos;
-    final needsLoad = loaded == null ||
-        (loaded.zoom < 7) != (currentCameraPos.zoom < 7) ||
-        (loaded.zoom < 12) != (currentCameraPos.zoom < 12) ||
-        distance(loaded.target, currentCameraPos.target) > _reloadDistance;
-    needsLoad ? loadPhotos() : _showPhotos();
+    _needsLoad ? loadPhotos() : _showPhotos();
+  }
+
+  bool get _needsLoad {
+    final loadedAt = _loadedAt[_photoSource];
+    if (loadedAt == null || DateTime.now().difference(loadedAt) > _maxAge) return true;
+    final center = _aroundCenter;
+    final position = currentPosition.value;
+    return _showsAroundPhotos &&
+        center != null &&
+        position != null &&
+        distance(center, position) > _reloadDistance;
   }
 
   // 지도에 탭하면 보기창 없애기
@@ -216,17 +231,19 @@ class GoogleMapViewModel extends GetxController {
   /// 보고 있는 화면에 맞는 사진을 서버에서 불러와 지도에 보여준다.
   /// 지도를 움직일 때마다 오류 창이 뜨지 않도록, 직접 새로고침할 때만 [showError]를 켠다.
   Future<void> loadPhotos({bool showError = false}) async {
-    final load = ++_lastLoad;
+    final generation = _generation;
     final step = currentStep;
-    _loadedCameraPos = currentCameraPos;
+    final source = _photoSource;
+    _loadedAt[source] = DateTime.now();
     try {
-      if (_showsAroundPhotos) {
+      if (source == "around") {
+        _aroundCenter = currentPosition.value;
         final photos = await PhotoManagerApi().getAroundPhotos();
-        if (load != _lastLoad) return;
+        if (generation != _generation) return;
         _aroundPhotos = _toMarkers(photos, PictoMarkerType.aroundPhoto, _aroundPhotos);
       } else {
         final photos = await PhotoManagerApi().getRepresentative(locationType: step, count: 1);
-        if (load != _lastLoad) return;
+        if (generation != _generation) return;
         _representativePhotos[step] = _toMarkers(
           photos,
           PictoMarkerType.representativePhoto,
@@ -235,17 +252,18 @@ class GoogleMapViewModel extends GetxController {
       }
     } on DioException catch (e) {
       // 다음에 화면을 움직이면 다시 불러온다.
-      if (load == _lastLoad) _loadedCameraPos = null;
+      if (generation != _generation) return;
+      _loadedAt.remove(source);
       if (showError) showErrorPopup(errorMessage(e, "사진을 불러오지 못했습니다."));
     }
     await _showPhotos();
   }
 
-  // 이미 받은 이미지는 다시 받지 않는다.
+  // 지도에 그린 그림을 다시 쓰기 위해 같은 사진의 마커는 그대로 둔다.
   Set<PictoMarker> _toMarkers(List<Photo> photos, PictoMarkerType type, Set<PictoMarker> previous) {
     return photos.map((photo) {
       final marker = PictoMarker(photo: photo, type: type);
-      return marker..imageData = previous.lookup(marker)?.imageData;
+      return (previous.lookup(marker) ?? marker)..photo = photo;
     }).toSet();
   }
 
@@ -276,19 +294,22 @@ class GoogleMapViewModel extends GetxController {
 
   // 정렬, 기간, 태그를 바꾸면 이전 조건으로 받은 사진을 버리고 다시 불러온다.
   Future<void> applyFilter() async {
-    _aroundPhotos.clear();
-    _representativePhotos.clear();
+    _dropPhotos();
     await loadPhotos(showError: true);
   }
 
   // 로그아웃하면 서버에서 받은 사진을 비운다.
   void clear() {
-    _lastLoad++;
     _lastShow++;
+    _dropPhotos();
+    currentMarkers.removeWhere((marker) => marker.markerId.value != "user");
+  }
+
+  void _dropPhotos() {
+    _generation++;
     _aroundPhotos.clear();
     _representativePhotos.clear();
-    _loadedCameraPos = null;
-    currentMarkers.removeWhere((marker) => marker.markerId.value != "user");
+    _loadedAt.clear();
   }
 
   // 근처에서 새로 공유된 사진 추가
@@ -305,16 +326,10 @@ class GoogleMapViewModel extends GetxController {
     _showPhotos();
   }
 
-  // 폴더와 사진을 처음부터 다시 받는다.
+  // 폴더와 지도의 사진을 서버와 맞춘다.
   Future<void> refreshMap() async {
-    final folderViewModel = Get.find<FolderViewModel>();
-    for (final folder in folderViewModel.folders.values) {
-      for (final marker in folder.markers) {
-        marker.imageData = null;
-      }
-    }
     try {
-      await folderViewModel.resetFolder();
+      await Get.find<FolderViewModel>().resetFolder();
     } on DioException {
       // 서버에 연결할 수 없으면 아래에서 사진을 불러올 때 알린다.
     }

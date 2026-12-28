@@ -1,13 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/utils/get_widget.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/utils/validator.dart';
-
-import '../../config/app_config.dart';
 
 void showProfileModifyDialog() {
   Get.dialog(barrierDismissible: false, const _ProfileModifyDialog());
@@ -43,7 +42,7 @@ class _ProfileModifyDialogState extends State<_ProfileModifyDialog> {
         intro: _introController.text,
       );
       if (mounted) Get.back();
-      showMsgPopup(msg: "프로필을 수정했습니다.", space: 0.4);
+      showMsgPopup("프로필을 수정했습니다.");
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, "프로필을 수정하지 못했습니다."));
     } finally {
@@ -95,7 +94,7 @@ class _ProfileModifyDialogState extends State<_ProfileModifyDialog> {
                   children: [
                     _getButton(
                       text: "적용",
-                      color: AppConfig.mainColor,
+                      color: PictoColors.primary,
                       height: screen.height * 0.08,
                       onPressed: _submit,
                     ),

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/comfyui_result_photo.dart';
 
 import '../map/top_box.dart';
@@ -76,7 +76,7 @@ class RemoveScreen extends StatelessWidget {
                         },
                         icon: Icon(
                           Icons.send,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                         ),
                       ),
                     ],
@@ -96,7 +96,7 @@ class RemoveScreen extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.photo,
-                        color: AppConfig.mainColor,
+                        color: PictoColors.primary,
                       ),
                       Row(
                         children: [
@@ -252,7 +252,7 @@ class RemoveScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     CircularProgressIndicator(
-                      color: AppConfig.mainColor,
+                      color: PictoColors.primary,
                     ),
                     Padding(
                       padding: const EdgeInsets.all(10.0),

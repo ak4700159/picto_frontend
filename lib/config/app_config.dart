@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/config/user_config.dart';
@@ -33,15 +32,6 @@ class AppConfig {
 
   // 내 위치를 서버에 보내는 주기
   static const int locationSendPeriod = 10;
-
-  // theme data
-  static const Color primarySeedColor = Color(0xFF6750A4);
-  static const Color secondarySeedColor = Color(0xFF3871BB);
-  static const Color tertiarySeedColor = Color(0xFF6CA450);
-
-  // global
-  static const Color backgroundColor = Colors.white;
-  static const Color mainColor = Color(0xff7038ff);
 
   // GetX 등록
   static void enrollGetxController() {

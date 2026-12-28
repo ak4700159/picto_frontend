@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/services/api_client.dart';
@@ -8,7 +9,6 @@ import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/picto_logo.dart';
 
-import '../../../config/app_config.dart';
 import '../../../utils/get_widget.dart';
 import '../../../utils/validator.dart';
 
@@ -35,7 +35,7 @@ class FolderCreateScreen extends StatelessWidget {
             children: [
               Icon(
                 Icons.folder_rounded,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
                 size: 30,
               ),
               Text(
@@ -97,7 +97,7 @@ class FolderCreateScreen extends StatelessWidget {
                     padding: EdgeInsets.all(8),
                     width: MediaQuery.sizeOf(context).width * 0.9,
                     child: FloatingActionButton(
-                      backgroundColor: AppConfig.mainColor,
+                      backgroundColor: PictoColors.primary,
                       onPressed: _createFolder,
                       child: Text(
                         "폴더 생성하기",
@@ -128,7 +128,7 @@ class FolderCreateScreen extends StatelessWidget {
       );
       await Get.find<FolderViewModel>().resetFolder();
       Get.back();
-      showMsgPopup(msg: "새로운 폴더가 생성되었습니다.", space: 0.4);
+      showMsgPopup("새로운 폴더가 생성되었습니다.");
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, "폴더를 만들지 못했습니다."));
     }

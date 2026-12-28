@@ -1,8 +1,8 @@
+import 'package:picto_frontend/theme.dart';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../config/app_config.dart';
 import '../login/login_view_model.dart';
 
 class GuideScreen extends StatelessWidget {
@@ -87,7 +87,7 @@ class GuideScreen extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: loginViewModel.guideSliderIdx.value != entry.key
                     ? Colors.grey.shade200
-                    : AppConfig.mainColor,
+                    : PictoColors.primary,
               ),
             ),
           );
@@ -105,7 +105,7 @@ class GuideScreen extends StatelessWidget {
             width: MediaQuery.sizeOf(context).width * 0.8,
             height: MediaQuery.sizeOf(context).height * 0.07,
             child: FloatingActionButton(
-              backgroundColor: AppConfig.mainColor,
+              backgroundColor: PictoColors.primary,
               onPressed: () {
                 Get.offNamed('/login');
               },

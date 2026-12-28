@@ -44,13 +44,13 @@ class RegisterViewModel extends GetxController {
   Future<void> validateEmail() async {
     final invalid = emailValidator(email.value);
     if (invalid != null) {
-      showMsgPopup(msg: invalid, space: 0.4);
+      showMsgPopup(invalid);
       return;
     }
     await _request(emailCheckLoading, "이메일을 확인하지 못했습니다.", () async {
       await UserManagerApi().checkEmail(email.value);
       isEmailAvailable.value = true;
-      showMsgPopup(msg: "사용 가능한 이메일입니다.", space: 0.4);
+      showMsgPopup("사용 가능한 이메일입니다.");
     });
   }
 
@@ -58,14 +58,14 @@ class RegisterViewModel extends GetxController {
     await _request(emailCodeSendLoading, "인증코드를 보내지 못했습니다.", () async {
       await UserManagerApi().sendEmailCode(email.value);
       isEmailCodeSend.value = true;
-      showMsgPopup(msg: "인증코드를 전송하였습니다.", space: 0.4);
+      showMsgPopup("인증코드를 전송하였습니다.");
     });
   }
 
   Future<void> verifyEmailCode() async {
     final invalid = emailCodeValidator(emailCode);
     if (invalid != null) {
-      showMsgPopup(msg: invalid, space: 0.4);
+      showMsgPopup(invalid);
       return;
     }
     await _request(emailCodeVerifyLoading, "인증코드를 확인하지 못했습니다.", () async {
@@ -75,14 +75,14 @@ class RegisterViewModel extends GetxController {
         return;
       }
       isEmailCodeAuth.value = true;
-      showMsgPopup(msg: "인증코드 확인되었습니다!", space: 0.4);
+      showMsgPopup("인증코드 확인되었습니다!");
     });
   }
 
   Future<void> signup() async {
     final notReady = _getNotReadyMessage();
     if (notReady != null) {
-      showMsgPopup(msg: notReady, space: 0.4);
+      showMsgPopup(notReady);
       return;
     }
     await _request(registerLoading, "회원 가입하지 못했습니다.", () async {
@@ -97,7 +97,7 @@ class RegisterViewModel extends GetxController {
       );
       resetController();
       Get.offAllNamed('/login');
-      showMsgPopup(msg: "회원 가입되었습니다. 로그인해주세요!", space: 0.4);
+      showMsgPopup("회원 가입되었습니다. 로그인해주세요!");
     });
   }
 

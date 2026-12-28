@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/utils/functions.dart';
 
-import '../../../config/app_config.dart';
 import '../../../models/folder.dart';
 
 class FolderSelectionScreen extends StatelessWidget {
@@ -27,7 +27,7 @@ class FolderSelectionScreen extends StatelessWidget {
           children: [
             Icon(
               Icons.folder_copy,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
             ),
             Text(
               "  폴더 선택 후 복사",
@@ -58,7 +58,7 @@ class FolderSelectionScreen extends StatelessWidget {
             height: MediaQuery.sizeOf(context).height * 0.07,
             child: FloatingActionButton(
               onPressed: () => viewModel.copyPhoto(photoId: selectedPhotoId),
-              backgroundColor: AppConfig.mainColor,
+              backgroundColor: PictoColors.primary,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -137,7 +137,7 @@ class FolderSelectionScreen extends StatelessWidget {
                         },
                         icon: Icon(
                           Icons.info,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                         )),
                     Expanded(
                       child: Column(

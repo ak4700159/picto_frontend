@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_cluster_manager_2/google_maps_cluster_manager_2.dart' as cluster;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/map/google_map/cluster/marker_bottom_sheet.dart';
 import 'package:picto_frontend/screens/map/google_map/cluster/picto_cluster_item.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
-import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 
 /// 지도에서 가까이 있는 사진을 마커 하나로 묶는다.
 class PictoClusterManager {
@@ -30,11 +29,8 @@ class PictoClusterManager {
     final photos = cluster.items.map((item) => item.pictoMarker).toList();
     // 좋아요를 가장 많이 받은 사진을 대표로 보여준다.
     final mostLiked = photos.reduce((a, b) => a.photo.likes > b.photo.likes ? a : b);
-    mostLiked.imageData ??= await PhotoStoreApi().downloadPhoto(
-      photoId: mostLiked.photo.photoId,
-      scale: 0.3,
-    );
     return mostLiked.toGoogleMarker(
+      count: photos.length,
       onTap: () => photos.length > 1 ? _openClusterBottomSheet(photos) : _showInfoWindow(mostLiked),
     );
   }
@@ -70,7 +66,7 @@ class PictoClusterManager {
               SizedBox(
                 height: 25,
                 child: FloatingActionButton(
-                  backgroundColor: AppConfig.mainColor,
+                  backgroundColor: PictoColors.primary,
                   onPressed: () => openPhoto(marker.photo),
                   child: Text(
                     "상세 보기",

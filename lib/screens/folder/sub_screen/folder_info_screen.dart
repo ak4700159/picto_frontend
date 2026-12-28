@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/utils/functions.dart';
-import '../../../config/app_config.dart';
 import '../../../models/folder.dart';
-import '../../../utils/get_widget.dart';
+import 'package:picto_frontend/widgets/user_avatar.dart';
 
 class FolderInfoScreen extends StatelessWidget {
   const FolderInfoScreen({super.key});
@@ -21,7 +21,7 @@ class FolderInfoScreen extends StatelessWidget {
           children: [
             Icon(
               Icons.info,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
               size: 30,
             ),
             Text(
@@ -48,7 +48,7 @@ class FolderInfoScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.person,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     " 공유 인원(${folder.users.length})",
@@ -89,7 +89,7 @@ class FolderInfoScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.content_paste_outlined,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     " 폴더 내용",
@@ -140,7 +140,7 @@ class FolderInfoScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.date_range,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     " 기타 정보",
@@ -189,13 +189,6 @@ class FolderInfoScreen extends StatelessWidget {
                         fontWeight: FontWeight.w600, // Bold
                         fontSize: 12),
                   ),
-                  Text(
-                    '채팅수 : ${folder.messages.length}개',
-                    style: TextStyle(
-                        fontFamily: 'NotoSansKR',
-                        fontWeight: FontWeight.w600, // Bold
-                        fontSize: 12),
-                  ),
                 ],
               ),
             ),
@@ -221,7 +214,7 @@ class FolderInfoScreen extends StatelessWidget {
             child: Row(
               children: [
                 // 사용자 프로필
-                getUserProfile(context: context, user: u, size: 0.2, scale: 0.2),
+                UserAvatar(userId: u.userId, photoId: u.profilePhotoId),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

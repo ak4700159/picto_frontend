@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
@@ -9,7 +9,7 @@ import 'package:picto_frontend/widgets/picto_logo.dart';
 import '../../../../models/notice.dart';
 import '../../../../models/user.dart';
 import '../../../../utils/functions.dart';
-import '../../../../utils/get_widget.dart';
+import 'package:picto_frontend/widgets/user_avatar.dart';
 
 class FolderInvitationScreen extends StatefulWidget {
   const FolderInvitationScreen({super.key});
@@ -38,7 +38,7 @@ class _FolderInvitationScreenState extends State<FolderInvitationScreen> {
           children: [
             Icon(
               Icons.email,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
               size: 30,
             ),
             Text(
@@ -118,7 +118,7 @@ class _FolderInvitationScreenState extends State<FolderInvitationScreen> {
           children: [
             Padding(
               padding: EdgeInsets.all(2),
-              child: getUserProfile(user: sender, context: context, size: 0.1, scale: 0.08),
+              child: UserAvatar(userId: sender.userId, photoId: sender.profilePhotoId),
             ),
             SizedBox(
               width: MediaQuery.sizeOf(context).width * 0.45,

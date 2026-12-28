@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:multi_image_picker_view/multi_image_picker_view.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/screens/bot/chatbot_bubble.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
-
-import '../../config/app_config.dart';
 
 class ChatbotScreen extends StatelessWidget {
   ChatbotScreen({super.key});
@@ -28,7 +27,7 @@ class ChatbotScreen extends StatelessWidget {
               fontFamily: "NotoSansKR",
               fontWeight: FontWeight.w600,
               fontSize: 20,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
             ),
           ),
           automaticallyImplyLeading: false,
@@ -133,7 +132,7 @@ class ChatbotScreen extends StatelessWidget {
                                       color: Colors.white,
                                       size: 30,
                                     ),
-                                    backgroundColor: AppConfig.mainColor,
+                                    backgroundColor: PictoColors.primary,
                                   ), // Use any Widget or DefaultAddMoreWidget. Use null to hide add more button.
                                 ),
                               ),

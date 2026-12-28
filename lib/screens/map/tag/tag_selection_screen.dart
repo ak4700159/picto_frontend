@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/map/tag/tag_selection_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/screens/map/tag/tag_item.dart';
@@ -32,7 +32,7 @@ class TagSelectionScreen extends StatelessWidget {
               Icon(
                 Icons.tag,
                 size: 30,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
             ],
           ),
@@ -51,7 +51,7 @@ class TagSelectionScreen extends StatelessWidget {
                             ? SizedBox()
                             : Icon(
                                 Icons.check,
-                                color: AppConfig.mainColor,
+                                color: PictoColors.primary,
                                 size: 30,
                               ),
                         color: Colors.white,

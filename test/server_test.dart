@@ -173,15 +173,18 @@ void main() {
     expect(photo.lat, closeTo(seoul.latitude, 1e-6));
     expect(photo.tag, isNotEmpty);
 
-    final original = await PhotoStoreApi().downloadPhoto(photoId: photo.photoId, scale: 1);
-    final small = await PhotoStoreApi().downloadPhoto(photoId: photo.photoId, scale: 0.3);
+    final original =
+        await PhotoStoreApi().downloadPhoto(photoId: photo.photoId, size: PhotoSize.original);
+    final small =
+        await PhotoStoreApi().downloadPhoto(photoId: photo.photoId, size: PhotoSize.thumbnail);
     expect(small!.length, lessThan(original!.length));
 
-    expect(await PhotoStoreApi().downloadUserProfile(userId: owner.id, scale: 0.3), isNull);
-    await UserManagerApi().updateProfilePhoto(photoId: photo.photoId);
-    expect(await UserManagerApi().getProfilePhotoId(userId: owner.id), photo.photoId);
+    final api = UserManagerApi();
+    expect((await api.getUserByUserId(userId: owner.id)).profilePhotoId, isNull);
+    await api.updateProfilePhoto(photoId: photo.photoId);
+    expect((await api.getMyInfo())["user"]["profilePhotoId"], photo.photoId);
     await friend.use();
-    expect(await PhotoStoreApi().downloadUserProfile(userId: owner.id, scale: 0.3), isNotNull);
+    expect((await api.getUserByUserId(userId: owner.id)).profilePhotoId, photo.photoId);
   });
 
   test('위치는 5개까지 저장하고 지울 수 있다', () async {
@@ -288,9 +291,14 @@ void main() {
     await waitUntil(() => received["owner"]!.isNotEmpty && received["friend"]!.isNotEmpty);
     expect(received["friend"]!.single.content, "안녕 👋");
     expect(received["friend"]!.single.userId, owner.id);
+    final messages = await ChattingApi().getMessages(folderId: folder.folderId);
+    expect(messages, received["friend"]);
     expect(
-      await ChattingApi().getMessagesByFolderId(folderId: folder.folderId),
-      received["friend"],
+      await ChattingApi().getMessages(
+        folderId: folder.folderId,
+        before: messages.first.chattingId,
+      ),
+      isEmpty,
     );
     friendSocket.disconnectWebSocket();
     ownerSocket.disconnectWebSocket();

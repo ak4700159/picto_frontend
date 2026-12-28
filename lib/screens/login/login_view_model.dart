@@ -11,6 +11,7 @@ import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/auth_session.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/session_scheduler_service/session_socket.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -47,7 +48,7 @@ class LoginViewModel extends GetxController {
     final info = await UserManagerApi().getMyInfo();
     Get.find<SelectionBarViewModel>().convertFromJson(info["filter"]);
     Get.find<TagSelectionViewModel>().initTags(info["tags"]);
-    await Get.find<ProfileViewModel>().convertFromJson(info["user"]);
+    Get.find<ProfileViewModel>().convertFromJson(info["user"]);
     await Get.find<FolderViewModel>().resetFolder();
     Get.find<SessionSocket>().connectWebSocket();
     Get.find<MapViewModel>().navigationBarCurrentIndex.value = MapViewModel.mapIndex;
@@ -71,6 +72,7 @@ class LoginViewModel extends GetxController {
     Get.find<CalendarViewModel>().clear();
     Get.find<ComfyuiViewModel>().reset();
     Get.find<UploadViewModel>().removeSelectedPhoto();
+    PhotoStoreApi().clearCache();
     email.value = "";
     passwd.value = "";
     Get.offAllNamed('/login');

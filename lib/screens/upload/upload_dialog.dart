@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/upload/upload_view_model.dart';
-
-import '../../config/app_config.dart';
 
 void showSharePopup(BuildContext context) {
   final uploadViewModel = Get.find<UploadViewModel>();
@@ -42,7 +41,7 @@ void showSharePopup(BuildContext context) {
                         width: width * 0.05,
                         child: Center(
                           child:
-                              CircularProgressIndicator(color: AppConfig.mainColor, strokeWidth: 3),
+                              CircularProgressIndicator(color: PictoColors.primary, strokeWidth: 3),
                         ),
                       )
                     : SizedBox(
@@ -58,7 +57,7 @@ void showSharePopup(BuildContext context) {
                                       side: BorderSide(color: Colors.black, width: 1),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    backgroundColor: AppConfig.mainColor,
+                                    backgroundColor: PictoColors.primary,
                                   ),
                                   child: const Text(
                                     "공유하고 저장",

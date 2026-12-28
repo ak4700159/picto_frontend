@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
@@ -49,7 +49,7 @@ class _UploadScreenState extends State<UploadScreen> {
               children: [
                 Icon(
                   Icons.location_on,
-                  color: frame == null ? AppConfig.mainColor : Colors.green,
+                  color: frame == null ? PictoColors.primary : Colors.green,
                 ),
                 Expanded(
                   child: Padding(
@@ -148,7 +148,7 @@ class _UploadScreenState extends State<UploadScreen> {
                                     icon: Icon(
                                       weight: 20,
                                       Icons.delete_outline,
-                                      color: AppConfig.mainColor,
+                                      color: PictoColors.primary,
                                     ),
                                   ),
                                 ],
@@ -169,7 +169,7 @@ class _UploadScreenState extends State<UploadScreen> {
                             child: SizedBox(
                               width: width * 0.5,
                               child: FloatingActionButton(
-                                backgroundColor: AppConfig.mainColor,
+                                backgroundColor: PictoColors.primary,
                                 onPressed: uploadViewModel.pickSingleImage,
                                 child: Padding(
                                   padding: const EdgeInsets.all(8.0),
@@ -198,7 +198,7 @@ class _UploadScreenState extends State<UploadScreen> {
               Icon(
                 Icons.pin_drop,
                 size: 30,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
               Text(
                 "등록된 위치 ",
@@ -265,7 +265,7 @@ class _UploadScreenState extends State<UploadScreen> {
               flex: 1,
               child: Icon(
                 Icons.map,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
             ),
             Expanded(

@@ -125,7 +125,7 @@ class ComfyuiViewModel extends GetxController {
       final oldest = sameType.first;
       previousPhotos.remove(oldest);
       await box.delete(oldest.createdTime.toString());
-      showMsgPopup(msg: "10장이 넘어 가장 오래된 사진을 삭제했습니다.", space: 0.4);
+      showMsgPopup("10장이 넘어 가장 오래된 사진을 삭제했습니다.");
     }
   }
 }

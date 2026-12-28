@@ -4,7 +4,6 @@ import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/models/user.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/auth_session.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 
 /// 폴더 서버. 실패하면 DioException을 던지므로 "실패"와 "0개"를 구분할 수 있다.
 class FolderManagerApi {
@@ -43,8 +42,7 @@ class FolderManagerApi {
   Future<List<User>> getUsersInFolder({required int folderId}) async {
     final response =
         await _dio.get("$_path/shares/$folderId", queryParameters: {"userId": _userId});
-    return Future.wait((response.data as List)
-        .map((share) => UserManagerApi().getUserByUserId(userId: share["userId"])));
+    return (response.data as List).map((json) => User.fromJson(json)).toList();
   }
 
   // 폴더 안 전체 사진 조회

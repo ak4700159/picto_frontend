@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
@@ -35,7 +35,7 @@ class FolderFrame extends StatelessWidget {
                 fontFamily: "NotoSansKR",
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
             ),
           ),
@@ -44,21 +44,22 @@ class FolderFrame extends StatelessWidget {
               padding: EdgeInsets.all(0),
               menuPadding: EdgeInsets.all(0),
               color: Colors.white,
-              icon: const Icon(Icons.more_vert, color: AppConfig.mainColor),
+              icon: const Icon(Icons.more_vert, color: PictoColors.primary),
               itemBuilder: (context) => [
                 if (!folder.isDefault)
                   PopupMenuItem(
                     padding: EdgeInsets.all(4),
-                    onTap: () => showSelectionDialog(
-                      context: context,
-                      positiveEvent: () => _removeFolder(folder, isMine),
-                      content: isMine ? "폴더를 삭제하시겠습니까?" : "폴더를 나가시겠습니까?",
+                    onTap: () => showConfirmDialog(
+                      title: isMine ? "폴더를 삭제할까요?" : "폴더에서 나갈까요?",
+                      confirmText: isMine ? "삭제" : "나가기",
+                      destructive: true,
+                      onConfirm: () => _removeFolder(folder, isMine),
                     ),
                     child: Row(
                       children: [
                         Icon(
                           Icons.folder_delete,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                         ),
                         Text(
                           isMine ? " 폴더 삭제" : " 폴더 나가기",
@@ -83,7 +84,7 @@ class FolderFrame extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.send,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                         ),
                         Text(
                           " 초대 알림 전송",
@@ -104,7 +105,7 @@ class FolderFrame extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.info,
-                        color: AppConfig.mainColor,
+                        color: PictoColors.primary,
                       ),
                       Text(
                         " 폴더 정보",
@@ -125,7 +126,7 @@ class FolderFrame extends StatelessWidget {
             indicatorSize: TabBarIndicatorSize.tab,
             dividerColor: Colors.grey,
             indicator: BoxDecoration(
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
             ),
             indicatorColor: Colors.white,
             labelColor: Colors.white,
@@ -153,11 +154,10 @@ class FolderFrame extends StatelessWidget {
   }
 
   Future<void> _removeFolder(Folder folder, bool isMine) async {
-    Get.back(); // 확인 창 닫기
     try {
       await Get.find<FolderViewModel>().removeFolder(folder);
       Get.back(); // 폴더 화면에서 나가기
-      showMsgPopup(msg: isMine ? "폴더가 삭제되었습니다" : "폴더를 나갔습니다.", space: 0.4);
+      showMsgPopup(isMine ? "폴더가 삭제되었습니다" : "폴더를 나갔습니다.");
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, isMine ? "폴더를 삭제하지 못했습니다." : "폴더를 나가지 못했습니다."));
     }

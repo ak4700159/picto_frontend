@@ -6,10 +6,13 @@ import 'package:picto_frontend/widgets/photo_image.dart';
 
 // 지도에 그려질 마커의 모양
 class MarkerWidget extends StatelessWidget {
-  const MarkerWidget({super.key, this.imageData, required this.type});
+  const MarkerWidget({super.key, this.imageData, required this.type, this.count = 1});
 
   final Uint8List? imageData;
   final PictoMarkerType type;
+
+  // 마커 하나로 묶은 사진의 수
+  final int count;
 
   @override
   Widget build(BuildContext context) {

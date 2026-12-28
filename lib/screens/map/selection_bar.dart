@@ -1,7 +1,6 @@
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/map/selection_bar_view_model.dart';
 import 'package:picto_frontend/widgets/picto_text_logo.dart';
 
@@ -81,7 +80,7 @@ class SelectionBar extends StatelessWidget {
         buttonStyleData: ButtonStyleData(
           height: MediaQuery.sizeOf(context).height * 0.05,
           decoration: BoxDecoration(
-            color: AppConfig.backgroundColor,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(40),
             boxShadow: <BoxShadow>[BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.57), blurRadius: 5)],
           ),
@@ -89,7 +88,7 @@ class SelectionBar extends StatelessWidget {
         dropdownStyleData: DropdownStyleData(
           padding: EdgeInsets.all(0),
           decoration: BoxDecoration(
-            color: AppConfig.backgroundColor,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(10),
             boxShadow: <BoxShadow>[BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.57), blurRadius: 5)],
           ),
@@ -104,7 +103,7 @@ class SelectionBar extends StatelessWidget {
     return FloatingActionButton(
       heroTag: "tag",
       onPressed: () => Get.toNamed('/tag'),
-      backgroundColor: AppConfig.backgroundColor,
+      backgroundColor: Colors.white,
       child: Icon(Icons.tag),
     );
   }

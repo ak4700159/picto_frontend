@@ -1,5 +1,5 @@
+import 'package:picto_frontend/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:picto_frontend/config/app_config.dart';
 
 class PictoTextLogo extends StatelessWidget {
   const PictoTextLogo({super.key});
@@ -11,7 +11,7 @@ class PictoTextLogo extends StatelessWidget {
       style: TextStyle(
         fontFamily: "Roboto",
         fontSize: 28,
-        color: AppConfig.mainColor,
+        color: PictoColors.primary,
         fontWeight: FontWeight.w700,
       ),
     );

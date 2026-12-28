@@ -1,7 +1,7 @@
 import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/login/sub_screen/register_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -26,10 +26,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        showSelectionDialog(
-          context: context,
-          content: "작성하신 내용이 삭제됩니다.",
-          positiveEvent: () {
+        showConfirmDialog(
+          title: "가입을 그만둘까요?",
+          message: "작성한 내용이 사라집니다.",
+          confirmText: "그만두기",
+          destructive: true,
+          onConfirm: () {
             _registerController.resetController();
             Get.offAllNamed('/login');
           },
@@ -51,7 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text('PICTO',
                         style: TextStyle(
                           fontSize: 28,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                           fontWeight: FontWeight.bold,
                         )),
                     Image.asset("assets/images/picto_logo.png",
@@ -289,6 +291,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   static final _buttonDecoration = BoxDecoration(
     borderRadius: BorderRadius.circular(25),
-    color: AppConfig.mainColor,
+    color: PictoColors.primary,
   );
 }

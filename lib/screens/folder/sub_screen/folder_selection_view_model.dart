@@ -40,7 +40,7 @@ class FolderSelectionViewModel extends GetxController {
       showErrorPopup(error);
     } else {
       Get.back();
-      showMsgPopup(msg: "사진을 복사하였습니다.", space: 0.4);
+      showMsgPopup("사진을 복사하였습니다.");
     }
   }
 }

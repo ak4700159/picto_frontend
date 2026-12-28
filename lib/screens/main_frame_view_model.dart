@@ -36,7 +36,7 @@ class MapViewModel extends GetxController {
         frameActive: true,
         sharedActive: false,
       ));
-      showMsgPopup(msg: "현재 위치로 저장에 성공하였습니다!", space: 0.4);
+      showMsgPopup("현재 위치로 저장에 성공하였습니다!");
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, "현재 위치를 저장하지 못했습니다."));
     }

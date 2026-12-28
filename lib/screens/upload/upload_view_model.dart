@@ -58,7 +58,7 @@ class UploadViewModel extends GetxController {
       );
       _closeDialog();
       removeSelectedPhoto();
-      showMsgPopup(msg: "사진 저장에 성공했습니다!", space: 0.3);
+      showMsgPopup("사진 저장에 성공했습니다!");
     } on DioException catch (e) {
       _closeDialog();
       showErrorPopup(errorMessage(e, "사진을 저장하지 못했습니다."));

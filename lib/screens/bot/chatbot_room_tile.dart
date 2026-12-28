@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/chatbot_room.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/utils/functions.dart';
@@ -101,7 +101,7 @@ class ChatbotRoomTile extends StatelessWidget {
                               },
                               icon: Icon(
                                 Icons.meeting_room_outlined,
-                                color: AppConfig.mainColor,
+                                color: PictoColors.primary,
                                 size: 30,
                               ))),
                     ),

@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -7,11 +5,10 @@ import 'package:picto_frontend/models/chatting_msg.dart';
 import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/calendar/calendar_event.dart';
-import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/services/chatting_scheduler_service/chatting_api.dart';
 import 'package:picto_frontend/services/chatting_scheduler_service/chatting_socket.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
 class FolderViewModel extends GetxController {
@@ -20,11 +17,19 @@ class FolderViewModel extends GetxController {
 
   // 지금 보고 있는 폴더
   final Rxn<Folder> currentFolder = Rxn<Folder>();
-  final RxList<PictoMarker> currentMarkers = <PictoMarker>[].obs;
+  final RxList<Photo> currentPhotos = <Photo>[].obs;
+  final RxBool isLoading = false.obs;
+
+  // 지금 보고 있는 폴더의 채팅. 오래된 순서
   final RxList<ChatMsg> currentMsgList = <ChatMsg>[].obs;
-  final RxBool loadingComplete = false.obs;
+  final RxBool isChatLoading = false.obs;
+
+  // 이전 대화를 읽는 동안 새로 온 메시지의 수. 화면이 밀리지 않도록 맨 아래로 내려가면 보여준다.
+  final RxInt unreadCount = 0.obs;
   final ScrollController chatScrollController = ScrollController();
   ChattingSocket? _chattingSocket;
+  bool _hasOlderMessages = false;
+  bool _isLoadingOlder = false;
 
   Folder? get defaultFolder =>
       folders.values.toList().firstWhereOrNull((folder) => folder.isDefault);
@@ -32,12 +37,7 @@ class FolderViewModel extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    ever(currentMsgList, (_) {
-      // 맨 아래를 보고 있을 때만 새 메시지로 스크롤
-      if (_isAtBottom) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => scrollToBottom());
-      }
-    });
+    chatScrollController.addListener(_onChatScroll);
   }
 
   @override
@@ -64,15 +64,14 @@ class FolderViewModel extends GetxController {
   void clear() {
     disconnectChat();
     currentFolder.value = null;
-    currentMarkers.clear();
-    currentMsgList.clear();
+    currentPhotos.clear();
     folders.clear();
   }
 
   // 폴더 하나를 서버와 맞춘다. 일부를 받지 못하면 false
   Future<bool> refreshFolder(Folder folder) async {
     final complete = await folder.update();
-    if (currentFolder.value == folder) await _showPhotos(folder);
+    _showPhotos(folder);
     folders.refresh();
     return complete;
   }
@@ -92,47 +91,47 @@ class FolderViewModel extends GetxController {
     for (final folder in folders.values) {
       folder.removePhoto(photoId);
     }
-    currentMarkers.removeWhere((marker) => marker.photo.photoId == photoId);
+    currentPhotos.removeWhere((photo) => photo.photoId == photoId);
     folders.refresh();
   }
 
   // ---------- 지금 보고 있는 폴더 ----------
 
-  // 보고 있는 폴더를 바꾸고 사진과 채팅을 불러온다.
+  // 보고 있는 폴더를 바꾼다. 받아 둔 사진을 먼저 보여주고, 서버의 최신 내용으로 바꾼다.
   Future<void> changeFolder(Folder folder) async {
     disconnectChat();
     currentFolder.value = folder;
-    currentMarkers.clear();
-    loadingComplete.value = false;
+    _showPhotos(folder);
+    isLoading.value = folder.photos.isEmpty;
+    _connectChat(folder);
 
     final complete = await folder.update();
-    await _showPhotos(folder);
     // 불러오는 사이에 다른 폴더로 옮겼으면 그만둔다.
     if (currentFolder.value != folder) return;
-    _connectChat(folder);
-    loadingComplete.value = true;
+    _showPhotos(folder);
+    isLoading.value = false;
+    folders.refresh();
     if (!complete) showErrorPopup("폴더 내용을 모두 불러오지 못했습니다. 아래로 당겨서 다시 시도해주세요.");
   }
 
-  Future<void> _showPhotos(Folder folder) async {
-    await Future.wait([folder.downloadProfiles(), folder.downloadPhotos(scale: 0.5)]);
-    if (currentFolder.value == folder) currentMarkers.assignAll(folder.markers);
+  // 최근에 올린 사진부터 보여준다.
+  void _showPhotos(Folder folder) {
+    if (currentFolder.value != folder) return;
+    currentPhotos.assignAll(folder.latestPhotos);
   }
 
   // ---------- 채팅 ----------
 
   void _connectChat(Folder folder) {
-    currentMsgList.assignAll(folder.messages);
+    currentMsgList.clear();
+    unreadCount.value = 0;
+    isChatLoading.value = true;
     _chattingSocket = ChattingSocket(
       folderId: folder.folderId,
-      onConnect: () => _reloadMessages(folder),
-      onMessage: (message) {
-        if (!currentMsgList.contains(message)) _setMessages(folder, [...currentMsgList, message]);
-      },
-      onDelete: (chattingId) => _setMessages(
-        folder,
-        currentMsgList.where((message) => message.chattingId != chattingId).toList(),
-      ),
+      onConnect: () => _loadLatestMessages(folder),
+      onMessage: _addMessage,
+      onDelete: (chattingId) =>
+          currentMsgList.removeWhere((message) => message.chattingId == chattingId),
       onError: showErrorPopup,
     )..connectWebSocket();
   }
@@ -140,75 +139,97 @@ class FolderViewModel extends GetxController {
   void disconnectChat() {
     _chattingSocket?.disconnectWebSocket();
     _chattingSocket = null;
+    _hasOlderMessages = false;
+    currentMsgList.clear();
   }
 
-  // 연결이 끊긴 동안 온 메시지까지 다시 불러온다.
-  Future<void> _reloadMessages(Folder folder) async {
+  void _addMessage(ChatMsg message) {
+    if (currentMsgList.contains(message)) return;
+    final isMine = message.userId == UserManagerApi().ownerId;
+    if (isMine) {
+      scrollToLatest();
+    } else if (_isReadingOlder) {
+      unreadCount.value++;
+    }
+    currentMsgList.add(message);
+  }
+
+  // 채팅에 연결될 때마다 최근 메시지를 받아, 연결이 끊긴 동안 바뀐 내용까지 맞춘다.
+  Future<void> _loadLatestMessages(Folder folder) async {
+    final lastId = currentMsgList.isEmpty ? 0 : currentMsgList.last.chattingId;
     try {
-      final messages = await ChattingApi().getMessagesByFolderId(folderId: folder.folderId);
+      final latest = await ChattingApi().getMessages(folderId: folder.folderId);
       if (currentFolder.value != folder) return;
-      // 불러오는 사이에 소켓으로 먼저 도착한 메시지는 남긴다.
-      final lastId = messages.isEmpty ? 0 : messages.last.chattingId;
-      _setMessages(folder, [
-        ...messages,
-        ...currentMsgList.where((message) => message.chattingId > lastId),
+      final isFull = latest.length == ChattingApi.pageSize;
+      final firstId = latest.isEmpty ? 0 : latest.first.chattingId;
+      // 끊긴 동안 한 번에 받을 수 없을 만큼 쌓였으면 사이가 비므로, 최근 메시지부터 다시 쌓는다.
+      final hasGap = isFull && lastId < firstId;
+      if (hasGap || lastId == 0) _hasOlderMessages = isFull;
+      currentMsgList.assignAll([
+        if (!hasGap) ...currentMsgList.where((message) => message.chattingId < firstId),
+        ...latest,
+        // 불러오는 사이에 도착한 메시지
+        ...currentMsgList
+            .where((message) => message.chattingId > lastId && !latest.contains(message)),
       ]);
     } on DioException {
       // 지금까지 받은 메시지를 그대로 보여준다. 다시 연결되면 또 불러온다.
+    } finally {
+      if (currentFolder.value == folder) isChatLoading.value = false;
     }
   }
 
-  void _setMessages(Folder folder, List<ChatMsg> messages) {
-    folder.messages = messages;
-    currentMsgList.assignAll(messages);
+  // 위로 끝까지 올리면 이전 메시지를 이어서 받는다.
+  Future<void> _loadOlderMessages() async {
+    final folder = currentFolder.value;
+    if (folder == null || !_hasOlderMessages || _isLoadingOlder || currentMsgList.isEmpty) return;
+    _isLoadingOlder = true;
+    try {
+      final firstId = currentMsgList.first.chattingId;
+      final older = await ChattingApi().getMessages(folderId: folder.folderId, before: firstId);
+      // 받는 사이에 폴더를 옮기거나 처음부터 다시 받았으면 버린다.
+      if (currentFolder.value != folder || currentMsgList.firstOrNull?.chattingId != firstId) {
+        return;
+      }
+      _hasOlderMessages = older.length == ChattingApi.pageSize;
+      currentMsgList.insertAll(0, older);
+    } on DioException {
+      // 다시 스크롤하면 또 불러온다.
+    } finally {
+      _isLoadingOlder = false;
+    }
+  }
+
+  // 채팅 목록은 아래에서 위로 쌓이므로, 위치가 0이면 맨 아래를 보고 있는 것이다.
+  bool get _isReadingOlder => chatScrollController.hasClients && chatScrollController.offset > 80;
+
+  void _onChatScroll() {
+    if (!_isReadingOlder) unreadCount.value = 0;
+    if (chatScrollController.position.extentAfter < 600) _loadOlderMessages();
   }
 
   // 채팅 전송. 연결되어 있지 않으면 false
   bool sendChatMsg(String content) => _chattingSocket?.sendChatMsg(content) ?? false;
 
-  // 최하단으로 스크롤 이동
-  void scrollToBottom() {
-    if (chatScrollController.hasClients) {
-      chatScrollController.animateTo(
-        chatScrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
+  // 가장 최근 메시지로 이동
+  void scrollToLatest() {
+    unreadCount.value = 0;
+    if (!chatScrollController.hasClients) return;
+    chatScrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
   }
-
-  bool get _isAtBottom {
-    if (!chatScrollController.hasClients) return false;
-    final position = chatScrollController.position;
-    return (position.maxScrollExtent - position.pixels).abs() < 50; // 여유값 50px
-  }
-
-  // 메시지를 날짜별로 묶는다. 날짜는 오래된 순서
-  Map<String, List<ChatMsg>> groupMessagesByDay() {
-    final messages = [...currentMsgList]..sort((a, b) => a.sendDatetime.compareTo(b.sendDatetime));
-    final grouped = <String, List<ChatMsg>>{};
-    for (final message in messages) {
-      final date = DateTime.fromMillisecondsSinceEpoch(message.sendDatetime);
-      final day = '${date.year}년 ${date.month.toString().padLeft(2, '0')}월 '
-          '${date.day.toString().padLeft(2, '0')}일 ${getKoreanWeekday(date.weekday)}';
-      grouped.putIfAbsent(day, () => []).add(message);
-    }
-    return grouped;
-  }
-
-  // 폴더에서 나간 사용자이거나 프로필 사진이 없으면 null
-  Uint8List? getOtherProfilePhoto({required int userId}) =>
-      currentFolder.value?.getUser(userId)?.userProfileData;
 
   // ---------- 사진 조회 ----------
 
-  // 프로필 사진으로 고를 수 있는 내 사진
-  Future<List<PictoMarker>> getMyPhotos() async {
+  // 대표 사진으로 고를 수 있는 내 사진. 최근에 올린 사진부터
+  Future<List<Photo>> getMyPhotos() async {
     final folder = defaultFolder;
     if (folder == null) return [];
     await folder.update();
-    await folder.downloadPhotos(scale: 0.4);
-    return folder.markers;
+    return folder.latestPhotos;
   }
 
   bool isPhotoInFolder({required int folderId, required int photoId}) =>
@@ -230,12 +251,12 @@ class FolderViewModel extends GetxController {
       for (final photo in folder.photos) {
         final event = events[photo.photoId];
         if (event != null) {
-          event.folderNames.add(folder.name);
+          event.folderNames.add(folder.displayName);
           continue;
         }
         events[photo.photoId] = CalendarEvent(
           photoId: photo.photoId,
-          folderNames: [folder.name],
+          folderNames: [folder.displayName],
           accountName: folder.getUser(photo.userId!)?.accountName ?? "알 수 없음",
           uploadTime: photo.updateDatetime ?? 0,
           location: photo.location,

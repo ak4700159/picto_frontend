@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 class User {
   final int userId;
   final String? accountName;
@@ -11,7 +9,9 @@ class User {
   // 본인의 정보에만 있다.
   final String? email;
   final bool profileActive;
-  Uint8List? userProfileData;
+
+  // 대표 사진의 식별번호. 정하지 않았으면 null
+  final int? profilePhotoId;
 
   User({
     required this.userId,
@@ -20,6 +20,7 @@ class User {
     this.accountName,
     this.intro,
     this.profileActive = true,
+    this.profilePhotoId,
   });
 
   factory User.fromJson(Map<String, dynamic> json) => User(
@@ -29,5 +30,6 @@ class User {
         name: json['name'],
         profileActive: json['profileActive'] ?? true,
         email: json['email'],
+        profilePhotoId: json['profilePhotoId'],
       );
 }

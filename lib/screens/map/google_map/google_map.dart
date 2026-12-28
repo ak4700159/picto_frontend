@@ -2,10 +2,10 @@ import 'package:custom_info_window/custom_info_window.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/location_bottom_sheet.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 
-import '../../../../config/app_config.dart';
 import '../selection_bar.dart';
 import 'google_map_view_model.dart';
 
@@ -47,7 +47,7 @@ class CustomGoogleMap extends StatelessWidget {
                   center: position,
                   radius: GoogleMapViewModel.aroundRadius,
                   fillColor: Colors.transparent,
-                  strokeColor: AppConfig.mainColor,
+                  strokeColor: PictoColors.primary,
                   strokeWidth: 1,
                 ),
             },
@@ -92,11 +92,11 @@ class CustomGoogleMap extends StatelessWidget {
           height: MediaQuery.sizeOf(context).height * 0.06,
           child: FloatingActionButton(
             onPressed: () => Get.find<GoogleMapViewModel>().refreshMap(),
-            backgroundColor: AppConfig.mainColor,
+            backgroundColor: PictoColors.primary,
             heroTag: "reload",
             child: Icon(
               Icons.restart_alt,
-              color: AppConfig.backgroundColor,
+              color: Colors.white,
               size: 30,
             ),
           ),
@@ -164,7 +164,7 @@ class CustomGoogleMap extends StatelessWidget {
             heroTag: "calendar",
             child: Icon(
               Icons.newspaper_outlined,
-              color: AppConfig.backgroundColor,
+              color: Colors.white,
               size: 30,
             ),
           ),

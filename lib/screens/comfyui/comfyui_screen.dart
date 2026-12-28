@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/comfyui/remove_screen.dart';
 import 'package:picto_frontend/screens/comfyui/upscaling_screen.dart';
@@ -51,7 +51,7 @@ class _ComfyuiScreenState extends State<ComfyuiScreen> with SingleTickerProvider
                 fontFamily: "NotoSansKR",
                 fontWeight: FontWeight.w800,
                 fontSize: 20,
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
             ),
             automaticallyImplyLeading: false,
@@ -61,7 +61,7 @@ class _ComfyuiScreenState extends State<ComfyuiScreen> with SingleTickerProvider
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: Colors.grey,
               indicator: BoxDecoration(
-                color: AppConfig.mainColor,
+                color: PictoColors.primary,
               ),
               indicatorColor: Colors.white,
               labelColor: Colors.white,

@@ -1,15 +1,16 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/get_widget.dart';
+import 'package:picto_frontend/widgets/user_avatar.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
 import '../../models/photo.dart';
@@ -28,7 +29,8 @@ class PhotoScreen extends StatefulWidget {
 class _PhotoScreenState extends State<PhotoScreen> {
   final Photo photo = Get.arguments["photo"];
   final User user = Get.arguments["user"];
-  late final _imageData = PhotoStoreApi().downloadPhoto(photoId: photo.photoId, scale: 1);
+  late final _imageData =
+      PhotoStoreApi().downloadPhoto(photoId: photo.photoId, size: PhotoSize.original);
 
   // 사진을 삭제하고 열려 있는 모든 화면에서 뺀다.
   Future<void> _deletePhoto() async {
@@ -41,6 +43,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
     Get.find<FolderViewModel>().removePhoto(photo.photoId);
     Get.find<GoogleMapViewModel>().removePhoto(photo.photoId);
     Get.find<CalendarViewModel>().removePhoto(photo.photoId);
+    Get.find<ProfileViewModel>().removePhoto(photo.photoId);
     if (mounted) Get.back();
   }
 
@@ -89,7 +92,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
                   color: Colors.white,
                   icon: const Icon(
                     Icons.more_vert,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                     size: 25,
                   ),
                   itemBuilder: (context) => [
@@ -99,7 +102,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
                         children: [
                           Icon(
                             Icons.folder_delete,
-                            color: AppConfig.mainColor,
+                            color: PictoColors.primary,
                           ),
                           const Text(
                             " 사진 삭제",
@@ -118,7 +121,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
                         children: [
                           Icon(
                             Icons.drive_file_move,
-                            color: AppConfig.mainColor,
+                            color: PictoColors.primary,
                           ),
                           Text(
                             " 사진 이동",
@@ -167,7 +170,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
           // 사진을 올린 사용자
           Expanded(
             flex: 1,
-            child: getUserProfile(user: user, context: context, size: 0.1, scale: 0.06),
+            child: UserAvatar(userId: user.userId, photoId: user.profilePhotoId),
           ),
           // 텍스트 정보
           Expanded(

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/bot/chatbot_room_tile.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
-
-import '../../config/app_config.dart';
 
 class ChatbotListScreen extends StatelessWidget {
   const ChatbotListScreen({super.key});
@@ -23,7 +22,7 @@ class ChatbotListScreen extends StatelessWidget {
               fontFamily: "NotoSansKR",
               fontWeight: FontWeight.w800,
               fontSize: 20,
-              color: AppConfig.mainColor,
+              color: PictoColors.primary,
             ),
           ),
           centerTitle: true,
@@ -64,7 +63,7 @@ class ChatbotListScreen extends StatelessWidget {
           child: SizedBox(
             width: MediaQuery.sizeOf(context).width * 0.7,
             child: FloatingActionButton(
-              backgroundColor: AppConfig.mainColor,
+              backgroundColor: PictoColors.primary,
               onPressed: () {
                 chatbotViewModel.addChatbotRoom();
               },
@@ -114,7 +113,7 @@ class ChatbotListScreen extends StatelessWidget {
             heroTag: "room-create",
             child: Icon(
               Icons.add,
-              color: AppConfig.backgroundColor,
+              color: Colors.white,
               size: 30,
             ),
           ),

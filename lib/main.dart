@@ -29,10 +29,10 @@ void main() async {
 
   // 상단 상태바, 하단 네비게이션 바 설정
   SystemChrome.setSystemUIOverlayStyle(
-    SystemUiOverlayStyle(
+    const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.grey.shade100,
+      systemNavigationBarColor: Colors.white,
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
@@ -71,6 +71,7 @@ class Picto extends StatelessWidget {
       getPages: PageRouter.getPages(),
       initialRoute: '/splash',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: messengerKey,
     );
   }
 }

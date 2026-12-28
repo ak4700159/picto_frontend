@@ -62,7 +62,7 @@ class FolderInvitationViewModel extends GetxController {
       );
       notices.removeWhere((notice) => notice.noticeId == target.noticeId);
       if (isAccept) await Get.find<FolderViewModel>().resetFolder();
-      showMsgPopup(msg: isAccept ? "공유 폴더를 추가하였습니다." : "공유 폴더를 거절하였습니다.", space: 0.4);
+      showMsgPopup(isAccept ? "공유 폴더를 추가하였습니다." : "공유 폴더를 거절하였습니다.");
     } on DioException catch (e) {
       showErrorPopup(errorMessage(e, "초대를 처리하지 못했습니다."));
     }
@@ -86,7 +86,7 @@ class FolderInvitationViewModel extends GetxController {
     if (error != null) {
       showErrorPopup(error);
     } else {
-      showMsgPopup(msg: "공유 초대하였습니다.", space: 0.4);
+      showMsgPopup("공유 초대하였습니다.");
     }
   }
 }

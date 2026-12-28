@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/config/user_config.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/login/login_view_model.dart';
-import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/screens/profile/profile_modify_dialog.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:picto_frontend/widgets/photo_image.dart';
+import 'package:picto_frontend/models/photo.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 
 import '../../utils/functions.dart';
 import 'latest_like_photos.dart';
@@ -41,7 +42,7 @@ class ProfileScreen extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.w500,
                         fontSize: 14,
-                        color: AppConfig.mainColor,
+                        color: PictoColors.primary,
                         fontFamily: "NotoSansKR",
                       ),
                     ),
@@ -140,7 +141,7 @@ class ProfileScreen extends StatelessWidget {
                           icon: Icon(
                             Icons.edit,
                             size: 30,
-                            color: AppConfig.mainColor,
+                            color: PictoColors.primary,
                           ),
                         ),
                       ),
@@ -161,7 +162,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.favorite,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     "  좋아요 누른 사진",
@@ -193,7 +194,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.map,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     "  마커 노출 옵션",
@@ -259,7 +260,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.settings,
-                    color: AppConfig.mainColor,
+                    color: PictoColors.primary,
                   ),
                   Text(
                     " 기타 옵션",
@@ -284,10 +285,10 @@ class ProfileScreen extends StatelessWidget {
                   _getOptionButton(
                     icon: Icons.exit_to_app,
                     text: "로그아웃",
-                    onPressed: () => showSelectionDialog(
-                      context: context,
-                      content: "로그아웃 하시겠습니까?",
-                      positiveEvent: Get.find<LoginViewModel>().logout,
+                    onPressed: () => showConfirmDialog(
+                      title: "로그아웃할까요?",
+                      confirmText: "로그아웃",
+                      onConfirm: Get.find<LoginViewModel>().logout,
                     ),
                   ),
                   _getOptionButton(
@@ -335,18 +336,15 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _getProfileWidget() {
-    final photo = profileViewModel.profilePhoto.value;
-    if (photo == null) {
+    final photoId = profileViewModel.profilePhotoId.value;
+    if (photoId == null) {
       return Icon(
         Icons.person,
         size: 100,
         color: Colors.grey.shade300,
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(100),
-      child: PhotoImage(imageData: photo),
-    );
+    return PhotoThumbnail(photoId: photoId, borderRadius: BorderRadius.circular(100));
   }
 
   void _showProfilePhotoBottomSheet(BuildContext context) {
@@ -369,13 +367,13 @@ class ProfileScreen extends StatelessWidget {
                 SizedBox(
                   height: MediaQuery.sizeOf(context).height * 0.1,
                   child: Obx(
-                    () => profileViewModel.selectedPictoMarker.value != null
+                    () => profileViewModel.selectedPhotoId.value != null
                         ? TextButton(
                             onPressed: profileViewModel.applyProfilePhoto,
                             child: Text(
                               "적용하기",
                               style: TextStyle(
-                                color: AppConfig.mainColor,
+                                color: PictoColors.primary,
                                 fontFamily: "NotoSansKR",
                                 fontWeight: FontWeight.w500,
                                 fontSize: 18,
@@ -405,7 +403,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _getProfilePhotos(BuildContext context, Future<List<PictoMarker>> photos) {
+  Widget _getProfilePhotos(BuildContext context, Future<List<Photo>> photos) {
     return FutureBuilder(
       future: photos,
       builder: (context, snapshot) {
@@ -451,10 +449,10 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _getProfilePhotoTile(PictoMarker marker, BuildContext context) {
+  Widget _getProfilePhotoTile(Photo photo, BuildContext context) {
     return GestureDetector(
       onTap: () {
-        profileViewModel.selectProfilePhoto(marker);
+        profileViewModel.selectProfilePhoto(photo.photoId);
       },
       child: Container(
         padding: EdgeInsets.all(3),
@@ -464,16 +462,12 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: PhotoImage(
-                      imageData: marker.imageData,
-                      width: MediaQuery.sizeOf(context).width * 0.5,
-                      height: MediaQuery.sizeOf(context).width * 0.5,
-                    ),
+                  SizedBox.square(
+                    dimension: MediaQuery.sizeOf(context).width * 0.45,
+                    child: PhotoThumbnail(photoId: photo.photoId, size: PhotoSize.preview),
                   ),
                   Text(
-                    "장소 : ${marker.photo.location}",
+                    "장소 : ${photo.location}",
                     style: TextStyle(
                         color: Colors.black,
                         fontFamily: "NotoSansKR",
@@ -482,7 +476,7 @@ class ProfileScreen extends StatelessWidget {
                         overflow: TextOverflow.fade),
                   ),
                   Text(
-                    "저장 일시 : ${formatDateKorean(marker.photo.updateDatetime!)}",
+                    "저장 일시 : ${formatDateKorean(photo.updateDatetime!)}",
                     style: TextStyle(
                         color: Colors.black,
                         fontFamily: "NotoSansKR",
@@ -494,11 +488,10 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             Obx(() => Positioned(
-                  child: profileViewModel.selectedPictoMarker.value?.photo.photoId ==
-                          marker.photo.photoId
+                  child: profileViewModel.selectedPhotoId.value == photo.photoId
                       ? Icon(
                           Icons.check_box,
-                          color: AppConfig.mainColor,
+                          color: PictoColors.primary,
                           size: 30,
                         )
                       : Icon(
@@ -540,7 +533,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           Expanded(
             child: Obx(() => Checkbox(
-                  activeColor: AppConfig.mainColor,
+                  activeColor: PictoColors.primary,
                   value: setting.value,
                   onChanged: (_) => userConfig.toggle(setting),
                   shape: RoundedRectangleBorder(
