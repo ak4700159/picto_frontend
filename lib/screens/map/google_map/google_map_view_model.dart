@@ -7,18 +7,17 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/config/user_config.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/cluster/picto_cluster_manager.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/info_window.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/marker_widget.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
 import 'package:picto_frontend/utils/distance.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:widget_to_marker/widget_to_marker.dart';
 
 class GoogleMapViewModel extends GetxController {
   // 현재 위치를 모를 때 지도를 여는 곳(서울시청)
@@ -33,7 +32,7 @@ class GoogleMapViewModel extends GetxController {
   // 내 주변 사진을 보여주는 반경(m)
   static const double aroundRadius = 5000;
 
-  // 마커 클릭 시 커스텀 위젯 컨트롤러
+  // 마커를 누르면 그 위에 뜨는 작은 창
   final CustomInfoWindowController customInfoWindowController = CustomInfoWindowController();
   final PictoClusterManager _clusterManager = PictoClusterManager();
   GoogleMapController? _googleMapController;
@@ -56,9 +55,17 @@ class GoogleMapViewModel extends GetxController {
   Set<PictoMarker> _aroundPhotos = {};
   final Map<String, Set<PictoMarker>> _representativePhotos = {};
 
+  // 앱을 켠 뒤에 삭제한 사진
+  final RxSet<int> removedPhotoIds = <int>{}.obs;
+
   // 지도에 보이는 마커
   final RxSet<Marker> currentMarkers = <Marker>{}.obs;
   BitmapDescriptor? _userIcon;
+
+  // 사진을 불러와 그리고 있는 일의 수
+  final RxInt _loadingCount = 0.obs;
+
+  bool get isLoading => _loadingCount.value > 0;
 
   // 필터를 바꾸거나 로그아웃하면 늘어난다. 그 전에 보낸 요청의 결과는 버린다.
   int _generation = 0;
@@ -94,7 +101,6 @@ class GoogleMapViewModel extends GetxController {
   @override
   void onClose() {
     _positionStreamSubscription?.cancel();
-    customInfoWindowController.dispose();
     super.onClose();
   }
 
@@ -134,6 +140,7 @@ class GoogleMapViewModel extends GetxController {
     currentPosition.value = LatLng(position.latitude, position.longitude);
     if (isFirst) moveCurrentPos();
     _updateUserMarker();
+    if (_googleMapController != null && _showsAroundPhotos && _leftAroundCenter) loadPhotos();
   }
 
   // 현재 위치로 이동
@@ -144,7 +151,13 @@ class GoogleMapViewModel extends GetxController {
       showErrorPopup("현재 위치를 알 수 없습니다. 위치 권한을 확인해주세요.");
       return;
     }
-    await _googleMapController?.animateCamera(
+    final controller = _googleMapController;
+    if (controller == null) {
+      // 지도를 열 때 이 위치에서 시작한다.
+      currentCameraPos = CameraPosition(target: position, zoom: currentCameraPos.zoom);
+      return;
+    }
+    await controller.animateCamera(
       CameraUpdate.newCameraPosition(CameraPosition(target: position, zoom: 17)),
     );
   }
@@ -152,40 +165,17 @@ class GoogleMapViewModel extends GetxController {
   Future<void> _updateUserMarker() async {
     final position = currentPosition.value;
     if (position == null) return;
-    final icon = _userIcon ??= await MarkerWidget(type: PictoMarkerType.userPos).toBitmapDescriptor(
-      logicalSize: const Size(150, 150),
-      imageSize: const Size(150, 150),
-    );
+    final icon = _userIcon ??= await drawMarker(const UserMarkerWidget());
     currentMarkers.removeWhere((marker) => marker.markerId.value == "user");
     currentMarkers.add(
       Marker(
         markerId: const MarkerId("user"),
         position: position,
         icon: icon,
-        // 커스텀 창을 띄우므로 기본 infoWindow 는 사용하지 않는다.
+        anchor: const Offset(0.5, 0.5),
         consumeTapEvents: true,
-        onTap: () => customInfoWindowController.addInfoWindow?.call(_userInfoWindow(), position),
+        onTap: () => showInfoWindow(const PositionInfoWindow(), position),
       ),
-    );
-  }
-
-  Widget _userInfoWindow() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        SizedBox(
-          height: 25,
-          child: FloatingActionButton(
-            backgroundColor: PictoColors.primary,
-            heroTag: "Pos info",
-            onPressed: () {},
-            child: Text(
-              '현재 위치',
-              style: TextStyle(color: Colors.white, fontSize: 12),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -196,11 +186,19 @@ class GoogleMapViewModel extends GetxController {
     _googleMapController = controller;
     customInfoWindowController.googleMapController = controller;
     _updateUserMarker();
-    loadPhotos();
+    onCameraIdle();
+  }
+
+  // 지도 화면을 닫을 때마다 호출. 없어진 지도를 움직이거나 그 위에 창을 띄우지 않게 한다.
+  void onMapClosed() {
+    _googleMapController = null;
+    customInfoWindowController.dispose();
   }
 
   // 화면을 움직이는 동안 호출
   void onCameraMove(CameraPosition position) {
+    // 확대하거나 축소하면 사진이 다시 묶여서, 작은 창이 가리키던 마커가 없어질 수 있다.
+    if (position.zoom != currentCameraPos.zoom) hideInfoWindow();
     currentCameraPos = position;
     customInfoWindowController.onCameraMove?.call();
   }
@@ -213,24 +211,45 @@ class GoogleMapViewModel extends GetxController {
   bool get _needsLoad {
     final loadedAt = _loadedAt[_photoSource];
     if (loadedAt == null || DateTime.now().difference(loadedAt) > _maxAge) return true;
-    final center = _aroundCenter;
-    final position = currentPosition.value;
-    return _showsAroundPhotos &&
-        center != null &&
-        position != null &&
-        distance(center, position) > _reloadDistance;
+    return _showsAroundPhotos && _leftAroundCenter;
   }
 
-  // 지도에 탭하면 보기창 없애기
-  void onTap(LatLng _) {
-    customInfoWindowController.hideInfoWindow?.call();
+  // 내 주변 사진을 불러온 곳에서 멀어졌는지
+  bool get _leftAroundCenter {
+    final center = _aroundCenter;
+    final position = currentPosition.value;
+    return center != null && position != null && distance(center, position) > _reloadDistance;
   }
+
+  // ---------- 마커 위의 작은 창 ----------
+
+  // 화면 끝에 있는 마커의 창이 잘리지 않도록 마커를 가운데로 옮긴다.
+  void showInfoWindow(Widget window, LatLng position) {
+    customInfoWindowController.addInfoWindow?.call(window, position);
+    _googleMapController?.animateCamera(CameraUpdate.newLatLng(position));
+  }
+
+  void hideInfoWindow() => customInfoWindowController.hideInfoWindow?.call();
 
   // ---------- 사진 ----------
 
   /// 보고 있는 화면에 맞는 사진을 서버에서 불러와 지도에 보여준다.
   /// 지도를 움직일 때마다 오류 창이 뜨지 않도록, 직접 새로고침할 때만 [showError]를 켠다.
-  Future<void> loadPhotos({bool showError = false}) async {
+  Future<void> loadPhotos({bool showError = false}) => _whileLoading(() async {
+        await _fetchPhotos(showError: showError);
+        await _showPhotos();
+      });
+
+  Future<void> _whileLoading(Future<void> Function() task) async {
+    _loadingCount.value++;
+    try {
+      await task();
+    } finally {
+      _loadingCount.value--;
+    }
+  }
+
+  Future<void> _fetchPhotos({required bool showError}) async {
     final generation = _generation;
     final step = currentStep;
     final source = _photoSource;
@@ -256,7 +275,6 @@ class GoogleMapViewModel extends GetxController {
       _loadedAt.remove(source);
       if (showError) showErrorPopup(errorMessage(e, "사진을 불러오지 못했습니다."));
     }
-    await _showPhotos();
   }
 
   // 지도에 그린 그림을 다시 쓰기 위해 같은 사진의 마커는 그대로 둔다.
@@ -274,8 +292,9 @@ class GoogleMapViewModel extends GetxController {
     final show = ++_lastShow;
     final visibleTypes = Get.find<UserConfig>().getMarkerFilter();
     final photos = {
-      ...?(_showsAroundPhotos ? _aroundPhotos : _representativePhotos[currentStep]),
+      // 내가 공유한 사진과 폴더의 사진은 주변 사진으로도 오므로, 먼저 넣어 제 종류로 보여준다.
       for (final folder in Get.find<FolderViewModel>().folders.values) ...folder.markers,
+      ...?(_showsAroundPhotos ? _aroundPhotos : _representativePhotos[currentStep]),
     }.where((marker) => visibleTypes.contains(marker.type));
 
     final Set<Marker> markers;
@@ -306,6 +325,7 @@ class GoogleMapViewModel extends GetxController {
   }
 
   void _dropPhotos() {
+    hideInfoWindow();
     _generation++;
     _aroundPhotos.clear();
     _representativePhotos.clear();
@@ -318,8 +338,10 @@ class GoogleMapViewModel extends GetxController {
     _showPhotos();
   }
 
-  // 삭제한 사진을 지도에서 뺀다.
+  // 삭제한 사진을 지도와, 지도에서 열어 둔 사진 목록에서 뺀다.
   void removePhoto(int photoId) {
+    hideInfoWindow();
+    removedPhotoIds.add(photoId);
     for (final photos in [_aroundPhotos, ..._representativePhotos.values]) {
       photos.removeWhere((marker) => marker.photo.photoId == photoId);
     }
@@ -327,12 +349,12 @@ class GoogleMapViewModel extends GetxController {
   }
 
   // 폴더와 지도의 사진을 서버와 맞춘다.
-  Future<void> refreshMap() async {
-    try {
-      await Get.find<FolderViewModel>().resetFolder();
-    } on DioException {
-      // 서버에 연결할 수 없으면 아래에서 사진을 불러올 때 알린다.
-    }
-    await applyFilter();
-  }
+  Future<void> refreshMap() => _whileLoading(() async {
+        try {
+          await Get.find<FolderViewModel>().resetFolder();
+        } on DioException {
+          // 서버에 연결할 수 없으면 아래에서 사진을 불러올 때 알린다.
+        }
+        await applyFilter();
+      });
 }

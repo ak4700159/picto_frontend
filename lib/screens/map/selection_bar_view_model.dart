@@ -17,9 +17,9 @@ class SelectionBarViewModel extends GetxController {
     period.value = json["period"];
   }
 
-  Future<void> changeSort(String? selected) => _change(selected ?? sort.value, period.value);
+  Future<void> changeSort(String selected) => _change(selected, period.value);
 
-  Future<void> changePeriod(String? selected) => _change(sort.value, selected ?? period.value);
+  Future<void> changePeriod(String selected) => _change(sort.value, selected);
 
   // 필터를 서버에 저장하고 지도에 반영한다. 저장하지 못하면 이전 값으로 되돌린다.
   Future<void> _change(String newSort, String newPeriod) async {
@@ -33,7 +33,7 @@ class SelectionBarViewModel extends GetxController {
     } on DioException catch (e) {
       sort.value = oldSort;
       period.value = oldPeriod;
-      showErrorPopup(errorMessage(e, "필터를 저장하지 못했습니다."));
+      showErrorPopup(errorMessage(e, "고른 조건을 저장하지 못했습니다."));
     }
   }
 }

@@ -1,58 +1,55 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
-import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/photo_caption.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/empty_view.dart';
+import 'package:picto_frontend/widgets/loading_view.dart';
 import 'package:picto_frontend/widgets/photo_thumbnail.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/widgets/section_title.dart';
 
-class MarkerListBottomSheet extends StatefulWidget {
-  final List<PictoMarker> markers;
-
-  const MarkerListBottomSheet({required this.markers, super.key});
-
-  @override
-  State<MarkerListBottomSheet> createState() => _MarkerListBottomSheetState();
+/// 마커 하나로 묶인 사진과 그 근처의 다른 사진을 보여준다.
+void showPlacePhotos(List<Photo> photos) {
+  showPictoSheet(expand: true, builder: (context) => _PlacePhotos(photos: photos));
 }
 
-class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
-  double progress = 0.0;
-  bool loadingComplete = false;
-  List<PictoMarker> aroundPhotos = [];
+class _PlacePhotos extends StatefulWidget {
+  const _PlacePhotos({required this.photos});
+
+  final List<Photo> photos;
 
   @override
-  void initState() {
-    super.initState();
-    _loadPhotos();
-  }
+  State<_PlacePhotos> createState() => _PlacePhotosState();
+}
 
-  Future<void> _loadPhotos() async {
-    aroundPhotos = await _findAroundPhotos();
-    if (mounted) setState(() => loadingComplete = true);
-  }
+class _PlacePhotosState extends State<_PlacePhotos> {
+  late Future<List<Photo>?> _nearby = _findNearby();
 
-  // 묶인 사진들과 같은 지역의 다른 사진 찾기
-  Future<List<PictoMarker>> _findAroundPhotos() async {
+  /// 묶인 사진들과 같은 지역의 다른 사진. 불러오지 못했으면 null
+  Future<List<Photo>?> _findNearby() async {
     final step = Get.find<GoogleMapViewModel>().currentStep;
     final depth = switch (step) {
-      "large" => 0,
-      "middle" => 1,
-      _ => 2,
+      "large" => 1,
+      "middle" => 2,
+      _ => 3,
     };
     // 지역 이름 -> 그 지역의 사진 하나
     final regions = <String, int>{};
-    for (final marker in widget.markers) {
+    for (final photo in widget.photos) {
       // 주소를 모르는 사진은 "위치 정보 없음"처럼 지역 이름이 없다.
-      if (marker.photo.location == unknownLocation) continue;
-      final name = marker.photo.location.split(' ').take(depth + 1).join(' ');
-      regions.putIfAbsent(name, () => marker.photo.photoId);
+      if (photo.location == unknownLocation) continue;
+      final name = photo.location.split(' ').take(depth).join(' ');
+      regions.putIfAbsent(name, () => photo.photoId);
     }
+    if (regions.isEmpty) return [];
 
-    final photos = await Future.wait(regions.values.map((photoId) async {
+    final results = await Future.wait(regions.values.map((photoId) async {
       try {
         return await PhotoManagerApi().getPhotosInSameRegion(
           photoId: photoId,
@@ -60,220 +57,142 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
           count: 10,
         );
       } on DioException {
-        // 한 지역을 불러오지 못해도 나머지는 보여준다.
-        return [];
+        return null;
       }
     }));
-    return photos
-        .expand((photos) => photos)
-        .map((photo) => PictoMarker(photo: photo, type: PictoMarkerType.aroundPhoto))
-        .toSet()
-        .difference(widget.markers.toSet())
-        .toList();
+    // 한 지역을 불러오지 못해도 나머지는 보여준다.
+    final loaded = results.nonNulls;
+    if (loaded.isEmpty) return null;
+    return loaded.expand((photos) => photos).toSet().difference(widget.photos.toSet()).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!loadingComplete) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              "사진을 불러오는 중입니다...",
-              style: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: Colors.grey,
-              ),
-            ),
-            const SizedBox(height: 20),
-            LinearProgressIndicator(
-              borderRadius: BorderRadius.circular(30),
-              value: progress,
-              color: Colors.white,
-              minHeight: 20,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              "${(progress * 100).toStringAsFixed(1)}%",
-              style: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: Colors.grey,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        Expanded(
-          flex: 1,
-          child: Container(
-            margin: EdgeInsets.only(left: 100, right: 100, bottom: 13),
-            decoration: BoxDecoration(
-              color: Colors.black,
-              borderRadius: BorderRadius.circular(30),
+    return Obx(() {
+      // 여기에서 연 사진을 삭제하고 돌아오면 목록에서도 뺀다.
+      final removed = Get.find<GoogleMapViewModel>().removedPhotoIds.toSet();
+      List<Photo> remaining(List<Photo> photos) =>
+          photos.where((photo) => !removed.contains(photo.photoId)).toList();
+      final photos = remaining(widget.photos);
+      return CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: SectionTitle(
+              "이곳의 사진",
+              count: photos.length,
+              padding: const EdgeInsets.fromLTRB(pagePadding, 4, pagePadding, 12),
             ),
           ),
-        ),
-        Expanded(
-          flex: 30,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                Container(
-                  margin: EdgeInsets.all(16),
-                  padding: EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                      border: BorderDirectional(
-                          bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.favorite,
-                        color: PictoColors.primary,
-                      ),
-                      Text(
-                        "  대표 사진",
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontFamily: "NotoSansKR",
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  height: MediaQuery.sizeOf(context).height * 0.35,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.markers.length,
-                    itemBuilder: (context, index) {
-                      final marker = widget.markers[index];
-                      return Align(
-                        alignment: Alignment.topCenter,
-                        child: GestureDetector(
-                          onTap: () => openPhoto(marker.photo),
-                          child: SizedBox(
-                            width: MediaQuery.sizeOf(context).height * 0.3,
-                            height: MediaQuery.sizeOf(context).height * 0.5,
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  width: MediaQuery.sizeOf(context).height * 0.3,
-                                  height: MediaQuery.sizeOf(context).height * 0.3,
-                                  child: PhotoThumbnail(photoId: marker.photo.photoId),
-                                ),
-                                Text(
-                                  marker.photo.location.split(' ').take(3).join(' '),
-                                  style: TextStyle(
-                                    fontFamily: "NotoSansKR",
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                                Text(
-                                  formatDateKorean(marker.photo.updateDatetime ?? 0)
-                                      .substring(0, "0000년 00월 00일".length),
-                                  style: TextStyle(
-                                    fontFamily: "NotoSansKR",
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w300,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Container(
-                  margin: EdgeInsets.all(16),
-                  padding: EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                      border: BorderDirectional(
-                          bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.favorite,
-                        color: Colors.blue,
-                      ),
-                      Text(
-                        "   주변 사진",
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontFamily: "NotoSansKR",
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  height: MediaQuery.sizeOf(context).height * 0.4,
-                  child: GridView.builder(
-                    scrollDirection: Axis.horizontal,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2, // 2행
-                      childAspectRatio: 1.1,
+          SliverToBoxAdapter(child: _PhotoRow(photos: photos)),
+          const SliverToBoxAdapter(child: SectionTitle("근처의 다른 사진")),
+          FutureBuilder(
+            future: _nearby,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SliverToBoxAdapter(child: LoadingView());
+              }
+              final nearby = snapshot.data;
+              if (nearby == null) {
+                return SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: Icons.wifi_off,
+                    title: "근처 사진을 불러오지 못했어요",
+                    action: OutlinedButton(
+                      onPressed: () => setState(() => _nearby = _findNearby()),
+                      child: const Text("다시 시도"),
                     ),
-                    itemCount: aroundPhotos.length,
-                    itemBuilder: (context, index) {
-                      final marker = aroundPhotos[index];
-                      return Align(
-                        alignment: Alignment.topCenter,
-                        child: GestureDetector(
-                          onTap: () => openPhoto(marker.photo),
-                          child: Container(
-                            margin: EdgeInsets.all(4),
-                            decoration: BoxDecoration(color: Colors.white, boxShadow: [
-                              BoxShadow(color: Colors.grey, blurRadius: 1, spreadRadius: 0.5)
-                            ]),
-                            width: MediaQuery.sizeOf(context).width * 0.8,
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  width: MediaQuery.sizeOf(context).height * 0.17,
-                                  height: MediaQuery.sizeOf(context).height * 0.17,
-                                  child: PhotoThumbnail(photoId: marker.photo.photoId),
-                                ),
-                                Text(
-                                  marker.photo.location.split(' ').take(3).join(' '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: "NotoSansKR",
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                   ),
-                ),
-                SizedBox(
-                  height: 20,
-                )
-              ],
-            ),
+                );
+              }
+              if (nearby.isEmpty) {
+                return const SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: Icons.photo_library_outlined,
+                    title: "근처에 다른 사진이 없어요",
+                    message: "기간을 늘리거나 태그를 더하면 더 많은 사진을 볼 수 있어요.",
+                  ),
+                );
+              }
+              return _PhotoGrid(photos: remaining(nearby));
+            },
           ),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+        ],
+      );
+    });
+  }
+}
+
+class _PhotoRow extends StatelessWidget {
+  const _PhotoRow({required this.photos});
+
+  final List<Photo> photos;
+
+  static const _photoSize = 168.0;
+
+  @override
+  Widget build(BuildContext context) {
+    // 사진 아래 두 줄의 글자가 커지면 목록도 그만큼 높아진다.
+    final captionHeight = MediaQuery.textScalerOf(context).scale(14) / 14 * 40;
+    return SizedBox(
+      height: _photoSize + 8 + captionHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+        itemCount: photos.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final photo = photos[index];
+          return MergeSemantics(
+            child: SizedBox(
+              width: _photoSize,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  SizedBox.square(
+                    dimension: _photoSize,
+                    child: PhotoThumbnail(
+                      photoId: photo.photoId,
+                      size: PhotoSize.preview,
+                      onTap: () => openPhoto(photo),
+                    ),
+                  ),
+                  PhotoCaption(photo: photo),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PhotoGrid extends StatelessWidget {
+  const _PhotoGrid({required this.photos});
+
+  final List<Photo> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 140,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
         ),
-      ],
+        itemCount: photos.length,
+        itemBuilder: (context, index) {
+          final photo = photos[index];
+          return Semantics(
+            label: photo.location.split(' ').take(3).join(' '),
+            child: PhotoThumbnail(photoId: photo.photoId, onTap: () => openPhoto(photo)),
+          );
+        },
+      ),
     );
   }
 }

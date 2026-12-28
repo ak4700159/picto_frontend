@@ -1,99 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/screens/main_frame_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
-import 'package:picto_frontend/screens/map/top_box.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/address_text.dart';
 
-import 'main_frame_view_model.dart';
-
-void showLocationBottomSheet(BuildContext context) {
+/// 현재 위치를 저장하는 창
+void showLocationBottomSheet() {
   final position = Get.find<GoogleMapViewModel>().currentPosition.value;
-  final mapViewModel = Get.find<MapViewModel>();
-
-  showModalBottomSheet(
-    useRootNavigator: true,
-    context: context,
+  showPictoSheet(
+    title: "이 위치 저장",
     builder: (context) {
-      return Container(
-        padding: EdgeInsets.all(8),
-        height: MediaQuery.sizeOf(context).height * 0.23,
-        width: MediaQuery.sizeOf(context).width * 0.8,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(
-            topRight: Radius.circular(20),
-            topLeft: Radius.circular(20),
-          ),
-        ),
+      final textTheme = Theme.of(context).textTheme;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(pagePadding, 0, pagePadding, 20),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(8.0),
+            Text(
+              "지금 있는 곳을 저장해 두면 나중에 이곳에 사진을 올릴 수 있어요. 5곳까지 저장할 수 있어요.",
+              style: textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                color: PictoColors.surface,
+                borderRadius: PictoRadius.medium,
+              ),
               child: Row(
+                spacing: 12,
                 children: [
-                  Icon(
-                    Icons.filter_frames,
-                    color: PictoColors.primary,
-                    size: 22,
-                  ),
-                  Text(
-                    "  액자 저장하기",
-                    style: TextStyle(
-                      fontSize: 17,
-                      color: Colors.black,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w700,
+                  const Icon(Icons.location_on, color: PictoColors.primary),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        AddressText(position: position, style: textTheme.titleSmall),
+                        Text(
+                          formatDateKorean(DateTime.now().millisecondsSinceEpoch),
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            TopBox(size: 0.01),
-            // 지역 정보  + 현재 시간
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: AddressText(
-                    position: position,
-                    style: TextStyle(
-                      fontSize: 17,
-                      color: Colors.black,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 8.0),
-                  child: Text(
-                    formatDateKorean(DateTime.now().millisecondsSinceEpoch),
-                    maxLines: 2,
-                    overflow: TextOverflow.visible,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            TextButton(
-              onPressed: position == null ? null : mapViewModel.sendFrame,
-              child: Text(
-                "현재 위치 저장",
-                style: TextStyle(
-                  fontSize: 15,
-                  color: PictoColors.primary,
-                  fontFamily: "NotoSansKR",
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: position == null ? null : Get.find<MapViewModel>().sendFrame,
+              child: const Text("저장"),
             ),
           ],
         ),
