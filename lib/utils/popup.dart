@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/validator.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 
@@ -233,7 +234,7 @@ class _InputPopupState extends State<_InputPopup> {
     setState(() => _sending = true);
     try {
       await widget.onSubmit([for (final controller in _controllers) controller.text]);
-      if (mounted) Get.back();
+      if (mounted) closeScreen(context);
       widget.onSuccess?.call();
       showMsgPopup(widget.successMsg);
     } on DioException catch (e) {
@@ -247,6 +248,8 @@ class _InputPopupState extends State<_InputPopup> {
     final textTheme = Theme.of(context).textTheme;
     return Form(
       key: _formKey,
+      // 기다리는 동안 닫고 계정을 바꾸면 다른 계정에 결과가 반영되므로, 끝날 때까지 닫지 못하게 한다.
+      canPop: !_sending,
       child: _DialogFrame(children: [
         Text(widget.title, style: textTheme.titleMedium, textAlign: TextAlign.center),
         if (widget.description != null) ...[

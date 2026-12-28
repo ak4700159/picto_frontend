@@ -94,6 +94,20 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool("showMyPhotos"), isFalse);
   });
 
+  test('재발급받는 사이에 다른 계정으로 로그인했으면 그 계정의 토큰을 건드리지 않는다', () async {
+    for (final status in [200, 401]) {
+      refreshStatus = status;
+      await AuthSession().save(accessToken: "old", refreshToken: "old-refresh", ownerId: 7);
+      final refreshing = AuthInterceptor.refresh();
+      await AuthSession().clear();
+      await AuthSession().save(accessToken: "other", refreshToken: "other-refresh", ownerId: 8);
+      expect(await refreshing, isFalse);
+      expect(AuthSession().accessToken, "other");
+      expect(AuthSession().refreshToken, "other-refresh");
+    }
+    expect(expiredCount, 0);
+  });
+
   test('서버에 문제가 있어 재발급하지 못하면 로그인 상태를 유지한다', () async {
     refreshStatus = 503;
     await expectLater(dio.get("/photos"), throwsA(isA<DioException>()));

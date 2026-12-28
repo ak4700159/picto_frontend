@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
@@ -34,16 +35,21 @@ class SelectionBarViewModel extends GetxController {
     sort.value = newSort;
     period.value = newPeriod;
     isSaving.value = true;
+    final isCurrent = AuthSession().watchLogin();
     try {
       await UserManagerApi().modifyFilter(sort: newSort, period: newPeriod);
     } on DioException catch (e) {
+      if (!isCurrent()) return;
       sort.value = oldSort;
       period.value = oldPeriod;
       showErrorPopup(errorMessage(e, "고른 조건을 저장하지 못했습니다."));
       return;
     } finally {
-      isSaving.value = false;
+      if (isCurrent()) isSaving.value = false;
     }
-    await Get.find<GoogleMapViewModel>().applyFilter();
+    if (isCurrent()) await Get.find<GoogleMapViewModel>().applyFilter();
   }
+
+  // 로그아웃할 때 저장하던 것을 잊는다. 정렬과 기간은 다음에 로그인할 때 새로 받는다.
+  void clear() => isSaving.value = false;
 }

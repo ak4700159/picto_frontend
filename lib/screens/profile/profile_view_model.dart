@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:picto_frontend/models/user.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 
 class ProfileViewModel extends GetxController {
@@ -34,7 +35,9 @@ class ProfileViewModel extends GetxController {
 
   // 대표 사진을 바꾼다. 실패하면 DioException을 던진다.
   Future<void> changeProfilePhoto(int photoId) async {
+    final isCurrent = AuthSession().watchLogin();
     await UserManagerApi().updateProfilePhoto(photoId: photoId);
+    if (!isCurrent()) return;
     profilePhotoId.value = photoId;
   }
 
@@ -49,12 +52,14 @@ class ProfileViewModel extends GetxController {
     required String intro,
     required bool profileActive,
   }) async {
+    final isCurrent = AuthSession().watchLogin();
     await UserManagerApi().modifyUserInfo(
       name: name.value,
       accountName: accountName,
       intro: intro,
       profileActive: profileActive,
     );
+    if (!isCurrent()) return;
     this.accountName.value = accountName;
     this.intro.value = intro;
     this.profileActive.value = profileActive;

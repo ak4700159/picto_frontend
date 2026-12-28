@@ -4,6 +4,7 @@ import 'package:picto_frontend/models/notice.dart';
 import 'package:picto_frontend/models/user.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -26,6 +27,7 @@ class FolderInvitationViewModel extends GetxController {
   Future<void> getInvitation() async {
     isLoading.value = true;
     isLoadFailed.value = false;
+    final isCurrent = AuthSession().watchLogin();
     try {
       final notices = await FolderManagerApi().getFolderInvitations()
         ..sort((a, b) => b.createDatetime.compareTo(a.createDatetime));
@@ -35,13 +37,14 @@ class FolderInvitationViewModel extends GetxController {
         ))
           user?.userId: user,
       };
+      if (!isCurrent()) return;
       invitations.assignAll([
         for (final notice in notices) (notice: notice, sender: senders[notice.senderId]),
       ]);
     } on DioException {
-      isLoadFailed.value = true;
+      if (isCurrent()) isLoadFailed.value = true;
     } finally {
-      isLoading.value = false;
+      if (isCurrent()) isLoading.value = false;
     }
   }
 
@@ -57,20 +60,23 @@ class FolderInvitationViewModel extends GetxController {
   Future<void> answerInvitation(Notice notice, {required bool accept}) async {
     if (answering.containsKey(notice.noticeId)) return;
     answering[notice.noticeId] = accept;
+    final isCurrent = AuthSession().watchLogin();
     try {
       await FolderManagerApi().eventFolderInvitation(isAccept: accept, noticeId: notice.noticeId);
     } on DioException catch (e) {
+      if (!isCurrent()) return;
       answering.remove(notice.noticeId);
       showErrorPopup(errorMessage(e, "초대를 처리하지 못했습니다."));
       return;
     }
-    if (accept) {
+    if (accept && isCurrent()) {
       try {
         await Get.find<FolderViewModel>().resetFolder();
       } on DioException {
         // 이미 참여했다. 폴더 목록을 아래로 당기면 다시 받는다.
       }
     }
+    if (!isCurrent()) return;
     invitations.removeWhere((invitation) => invitation.notice.noticeId == notice.noticeId);
     answering.remove(notice.noticeId);
     showMsgPopup(accept ? "'${notice.folderName}' 폴더에 참여했습니다." : "초대를 거절했습니다.");
@@ -135,13 +141,16 @@ class FolderInvitationViewModel extends GetxController {
   Future<bool> sendInvitation({required int folderId}) async {
     if (isSending.value) return false;
     isSending.value = true;
+    final isCurrent = AuthSession().watchLogin();
     final receivers = selectedUsers.toList();
     final errors = <String>[];
     for (final user in receivers) {
       try {
         await FolderManagerApi().sendFolderInvitation(folderId: folderId, receiverId: user.userId);
+        if (!isCurrent()) return false;
         selectedUsers.remove(user);
       } on DioException catch (e) {
+        if (!isCurrent()) return false;
         errors.add("${user.accountName ?? "알 수 없음"}: ${errorMessage(e, "초대를 보내지 못했습니다.")}");
       }
     }
@@ -153,5 +162,15 @@ class FolderInvitationViewModel extends GetxController {
     }
     showMsgPopup("${receivers.length}명에게 초대를 보냈습니다.");
     return true;
+  }
+
+  // 로그아웃할 때 모두 비운다.
+  void clear() {
+    startInviting();
+    isSending.value = false;
+    invitations.clear();
+    answering.clear();
+    isLoading.value = false;
+    isLoadFailed.value = false;
   }
 }

@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:picto_frontend/models/chatting_msg.dart';
-import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/widgets/user_avatar.dart';
 
 /// 메시지 하나. 앞뒤 메시지를 보고 날짜, 보낸 사람, 시각을 한 번씩만 보여준다.
 class ChatBubble extends StatelessWidget {
-  const ChatBubble({super.key, required this.message, this.previous, this.next});
+  const ChatBubble({
+    super.key,
+    required this.folder,
+    required this.message,
+    this.previous,
+    this.next,
+  });
 
+  final Folder folder;
   final ChatMsg message;
   final ChatMsg? previous;
   final ChatMsg? next;
@@ -71,11 +77,7 @@ class ChatBubble extends StatelessWidget {
               if (startsGroup)
                 UserAvatar(
                   userId: message.userId,
-                  photoId: Get.find<FolderViewModel>()
-                      .currentFolder
-                      .value
-                      ?.getUser(message.userId)
-                      ?.profilePhotoId,
+                  photoId: folder.getUser(message.userId)?.profilePhotoId,
                   size: _avatarSize,
                 )
               else

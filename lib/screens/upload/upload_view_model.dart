@@ -7,6 +7,7 @@ import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/pre_processor_service/processor_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
@@ -45,14 +46,13 @@ class UploadViewModel extends GetxController {
       return;
     }
 
-    final ownerId = UserManagerApi().ownerId!;
-    // 올리는 사이에 로그아웃했으면 다음 화면과 다음 계정에 결과를 알리지 않는다.
-    bool isCurrent() => UserManagerApi().ownerId == ownerId;
+    // 올리는 사이에 로그아웃했으면 결과를 알리지 않고, 새로 고른 사진도 건드리지 않는다.
+    final isCurrent = AuthSession().watchLogin();
     isLoading.value = true;
     try {
       await PreProcessorApi().uploadPhoto(
         UploadRequest(
-          userId: ownerId,
+          userId: UserManagerApi().ownerId!,
           lat: position.latitude,
           lng: position.longitude,
           frameActive: false,
@@ -100,22 +100,23 @@ class UploadViewModel extends GetxController {
   Future<void> loadFrames() async {
     // 다른 계정으로 로그인했을 수 있으므로 새로 받을 때까지 보여주지 않는다.
     frames.clear();
-    final ownerId = UserManagerApi().ownerId;
+    final isCurrent = AuthSession().watchLogin();
     try {
       final latest = await PhotoStoreApi().getFrames();
-      if (UserManagerApi().ownerId == ownerId) frames.value = latest;
+      if (isCurrent()) frames.value = latest;
     } finally {
       if (!frames.contains(selectedFrame.value)) selectedFrame.value = null;
     }
   }
 
   Future<void> removeFrame(int photoId) async {
+    final isCurrent = AuthSession().watchLogin();
     try {
       await PhotoStoreApi().deletePhoto(photoId);
       if (selectedFrame.value?.photoId == photoId) selectedFrame.value = null;
       frames.removeWhere((frame) => frame.photoId == photoId);
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "저장한 위치를 삭제하지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "저장한 위치를 삭제하지 못했습니다."));
     }
   }
 }

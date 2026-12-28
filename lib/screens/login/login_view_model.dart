@@ -4,6 +4,8 @@ import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/main_frame_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/map/selection_bar_view_model.dart';
@@ -69,6 +71,10 @@ class LoginViewModel extends GetxController {
     Get.find<ChatbotViewModel>().clear(deleteSaved: withdrawn);
     Get.find<ComfyuiViewModel>().clear(deleteSaved: withdrawn);
     Get.find<UploadViewModel>().clear();
+    Get.find<SelectionBarViewModel>().clear();
+    Get.find<TagSelectionViewModel>().clear();
+    Get.find<FolderSelectionViewModel>().clear();
+    Get.find<FolderInvitationViewModel>().clear();
     PhotoStoreApi().clearCache();
     Get.offAllNamed('/login');
   }

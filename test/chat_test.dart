@@ -420,6 +420,7 @@ void main() {
 
   testWidgets('이어서 보낸 메시지는 이름과 시각을 한 번씩만 보여준다', (tester) async {
     DateTime at(int day, int hour, int minute) => DateTime(2026, 12, day, hour, minute);
+    final folder = Folder(folderId: 1, name: "가족 여행", generatorId: me, sharedDatetime: 0);
     final messages = [
       message(1, sentAt: at(27, 9, 5)),
       message(2, sentAt: at(27, 9, 5)),
@@ -432,6 +433,7 @@ void main() {
         body: ListView(children: [
           for (final (i, message) in messages.indexed)
             ChatBubble(
+              folder: folder,
               message: message,
               previous: i > 0 ? messages[i - 1] : null,
               next: i < messages.length - 1 ? messages[i + 1] : null,

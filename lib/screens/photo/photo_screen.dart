@@ -11,9 +11,11 @@ import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_m
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/functions.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/like_button.dart';
@@ -45,25 +47,21 @@ class _PhotoScreenState extends State<PhotoScreen> {
 
   // 사진을 삭제하고 열려 있는 모든 화면에서 뺀다.
   Future<void> _deletePhoto() async {
-    final route = ModalRoute.of(context)!;
     setState(() => _deleting = true);
+    final isCurrent = AuthSession().watchLogin();
     try {
       await PhotoStoreApi().deletePhoto(_photo.photoId);
     } on DioException catch (e) {
       if (mounted) setState(() => _deleting = false);
-      showErrorPopup(errorMessage(e, "사진을 삭제하지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "사진을 삭제하지 못했습니다."));
       return;
     }
     Get.find<FolderViewModel>().removePhoto(_photo.photoId);
     Get.find<GoogleMapViewModel>().removePhoto(_photo.photoId);
     Get.find<CalendarViewModel>().removePhoto(_photo.photoId);
     Get.find<ProfileViewModel>().removePhoto(_photo.photoId);
-    // 기다리는 동안 이 화면을 나갔거나, 이 화면 위에 오류 창이 떴을 수 있다.
-    if (route.isActive) {
-      Get.until((top) => top == route);
-      Get.back();
-    }
-    showMsgPopup("사진을 삭제했습니다.");
+    if (mounted) closeScreen(context);
+    if (isCurrent()) showMsgPopup("사진을 삭제했습니다.");
   }
 
   void _confirmDelete() {

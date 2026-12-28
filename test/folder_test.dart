@@ -11,18 +11,24 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/models/photo.dart';
+import 'package:picto_frontend/models/user.dart';
 import 'package:picto_frontend/screens/calendar/calendar_screen.dart';
 import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_frame.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_create_screen.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_screen.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_send_screen.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_view_model.dart';
 import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/picker.dart';
+import 'package:picto_frontend/utils/popup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const me = 7, other = 8;
+const me = 7;
 
 Folder folder(int id, String name) =>
     Folder(folderId: id, name: name, generatorId: me, sharedDatetime: 0);
@@ -153,6 +159,111 @@ void main() {
     expect(find.text("폴더 목록"), findsOneWidget);
   });
 
+  group('기다리는 동안 알림을 눌러 연 화면은 닫지 않는다:', () {
+    // 버튼을 누르고 다른 화면을 연 뒤에 응답을 준다. 아래에 있던 화면만 닫혀야 한다.
+    Future<void> check(
+      WidgetTester tester, {
+      required Widget Function() page,
+      required Object arguments,
+      Future<void> Function()? prepare,
+      required String button,
+      required String request,
+      Object result = const {},
+    }) async {
+      tester.view
+        ..physicalSize = const Size(412, 880)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Get.put(FolderInvitationViewModel());
+      Get.put(FolderSelectionViewModel());
+      folderViewModel.folders[1] = folder(1, "가족 여행");
+      server.replies["GET /folder-manager/folders/shares/users/$me"] = [
+        {"folderId": 1, "folderName": "가족 여행", "generatorId": me, "sharedDatetime": 0},
+      ];
+      final reply = Completer<Object?>();
+      server.replies[request] = reply.future;
+      await tester.pumpWidget(GetMaterialApp(
+        theme: PictoThemeData.init(),
+        scaffoldMessengerKey: messengerKey,
+        getPages: [
+          GetPage(name: '/', page: () => const Scaffold(body: Text("처음 화면"))),
+          GetPage(name: '/page', page: page),
+          GetPage(name: '/notice', page: () => const Scaffold(body: Text("알림으로 연 화면"))),
+        ],
+      ));
+      Get.toNamed('/page', arguments: arguments);
+      await tester.pumpAndSettle();
+      await prepare?.call();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+      await pumpUntil(tester, () => server.requests.contains(request));
+
+      Get.toNamed('/notice');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      reply.complete(result);
+      await pumpUntil(tester, () => find.byType(SnackBar).evaluate().isNotEmpty);
+      expect(find.text("알림으로 연 화면"), findsOneWidget);
+      Get.back();
+      await tester.pumpAndSettle();
+      expect(find.text("처음 화면"), findsOneWidget);
+    }
+
+    testWidgets('폴더 만들기', (tester) async {
+      await check(
+        tester,
+        page: () => const FolderCreateScreen(),
+        arguments: const {},
+        prepare: () async {
+          await tester.enterText(find.byType(TextFormField).first, "새 폴더");
+          await tester.enterText(find.byType(TextFormField).last, "소개");
+        },
+        button: "만들기",
+        request: "POST /folder-manager/folders",
+        result: {"folderId": 2, "folderName": "새 폴더", "generatorId": me, "sharedDatetime": 0},
+      );
+    });
+
+    testWidgets('초대 보내기', (tester) async {
+      await check(
+        tester,
+        page: () => const FolderInvitationSendScreen(),
+        arguments: const {"folderId": 1},
+        prepare: () async => Get.find<FolderInvitationViewModel>()
+            .selectedUsers
+            .add(User.fromJson(const {"userId": 20, "accountName": "민수"})),
+        button: "1명 초대하기",
+        request: "POST /folder-manager/folders/shares",
+      );
+    });
+
+    testWidgets('폴더에 담기', (tester) async {
+      await check(
+        tester,
+        page: () => FolderSelectionScreen(),
+        arguments: const {"photoId": 3},
+        prepare: () => tester.tap(find.byType(Checkbox)),
+        button: "1개 폴더에 담기",
+        request: "POST /folder-manager/folders/1/photos/upload",
+      );
+    });
+  });
+
+  test('폴더에서 나간 뒤에 받은 사진도 목록에 알린다', () async {
+    final photos = Completer<Object?>();
+    server.replies["GET /folder-manager/folders/1/photos"] = photos.future;
+    final trip = folderViewModel.folders[1] = folder(1, "가족 여행");
+    final changing = folderViewModel.changeFolder(trip);
+    folderViewModel.leaveFolder();
+    final counts = <int>[];
+    folderViewModel.folders.listen((folders) => counts.add(folders[1]!.photos.length));
+    photos.complete([
+      for (final id in [1, 2, 3]) {"photoId": id, "userId": me, "lat": 37.5, "lng": 127.0},
+    ]);
+    await changing;
+    expect(counts, [3]);
+  });
+
   test('초대 화면을 다시 열면 앞에서 찾던 사용자는 버린다', () async {
     final viewModel = FolderInvitationViewModel();
     for (final reply in [
@@ -193,7 +304,7 @@ void main() {
     await pumpUntil(tester, () => find.text("이날 올린 사진이 없어요").evaluate().isNotEmpty);
   });
 
-  test('로그아웃한 뒤에 온 이전 계정의 응답은 버린다', () async {
+  test('로그아웃한 뒤에 온 이전 로그인의 응답은 버린다', () async {
     final folders = Completer<Object?>();
     final uploaded = Completer<Object?>();
     final frame = {"photoId": 91, "lat": 37.5, "lng": 127.0};
@@ -207,11 +318,12 @@ void main() {
     final resetting = folderViewModel.resetFolder();
     final saving = viewModel.savePhoto();
 
-    // 다른 계정으로 로그인해서 사진을 고르고 올리는 중이다.
+    // 같은 계정으로 다시 로그인해서 사진을 고르고 올리는 중이다.
     folderViewModel.clear();
     viewModel.clear();
     expect(viewModel.isLoading.value, isFalse);
-    await login(other);
+    await AuthSession().clear();
+    await login(me);
     final image = viewModel.selectedImage.value = XFile("other.jpg");
     viewModel.isLoading.value = true;
 

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/models/photo_tag.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
@@ -42,22 +45,26 @@ class TagSelectionViewModel extends GetxController {
     selectedTags.containsAll(tags) ? selectedTags.removeAll(tags) : selectedTags.addAll(tags);
   }
 
-  // 고른 태그를 저장하고 지도에 반영한다.
-  Future<void> saveTags() async {
-    if (isSaving.value) return;
+  // 고른 태그를 저장하고 지도에 반영한다. 저장하지 못하면 false
+  Future<bool> saveTags() async {
+    if (isSaving.value) return false;
     final tags = selectedTags.toList();
     isSaving.value = true;
+    final isCurrent = AuthSession().watchLogin();
     try {
       await UserManagerApi().modifyTags(tags);
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "태그를 저장하지 못했습니다."));
-      return;
+      if (isCurrent()) showErrorPopup(errorMessage(e, "태그를 저장하지 못했습니다."));
+      return false;
     } finally {
-      isSaving.value = false;
+      if (isCurrent()) isSaving.value = false;
     }
+    if (!isCurrent()) return false;
     savedTags.assignAll(tags);
-    // 저장하는 동안 알림을 눌러 다른 화면을 열었을 수 있다.
-    if (Get.currentRoute == '/tag') Get.back();
-    await Get.find<GoogleMapViewModel>().applyFilter();
+    unawaited(Get.find<GoogleMapViewModel>().applyFilter());
+    return true;
   }
+
+  // 로그아웃할 때 저장하던 것을 잊는다. 태그는 다음에 로그인할 때 새로 받는다.
+  void clear() => isSaving.value = false;
 }

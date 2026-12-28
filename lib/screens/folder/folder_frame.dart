@@ -6,6 +6,7 @@ import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_chat_screen.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_photo_screen.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -136,8 +137,10 @@ class _FolderMenu extends StatelessWidget {
 
   Future<void> _remove(bool isMine) async {
     final viewModel = Get.find<FolderViewModel>();
+    final isCurrent = AuthSession().watchLogin();
     try {
       await viewModel.removeFolder(folder);
+      if (!isCurrent()) return;
       // 지우는 동안 연 화면까지 닫는다. 이 폴더에서 이미 나갔으면 다른 화면을 닫지 않는다.
       if (viewModel.currentFolder.value == folder) {
         Get.until((route) => route.settings.name == '/folder');
@@ -146,7 +149,7 @@ class _FolderMenu extends StatelessWidget {
       showMsgPopup(isMine ? "폴더를 삭제했습니다." : "폴더에서 나갔습니다.");
     } on DioException catch (e) {
       // 두 번 눌러 이미 지운 폴더의 실패는 알리지 않는다.
-      if (!viewModel.folders.containsKey(folder.folderId)) return;
+      if (!isCurrent() || !viewModel.folders.containsKey(folder.folderId)) return;
       showErrorPopup(errorMessage(e, isMine ? "폴더를 삭제하지 못했습니다." : "폴더에서 나가지 못했습니다."));
     }
   }

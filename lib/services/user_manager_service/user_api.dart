@@ -122,10 +122,12 @@ class UserManagerApi {
 
   // 비밀번호 변경. 이전 토큰은 못 쓰게 되므로 새 토큰을 저장한다.
   Future<void> changePassword({required String oldPassword, required String newPassword}) async {
+    final isCurrent = AuthSession().watchLogin();
     final response = await _dio.patch(
       "$_path/password",
       data: {"password": oldPassword, "newPassword": newPassword},
     );
+    if (!isCurrent()) return;
     await AuthSession().save(
       accessToken: response.data["accessToken"],
       refreshToken: response.data["refreshToken"],

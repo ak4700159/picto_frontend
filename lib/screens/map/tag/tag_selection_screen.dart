@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:picto_frontend/models/photo_tag.dart';
 import 'package:picto_frontend/screens/map/tag/tag_selection_view_model.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 import 'package:picto_frontend/widgets/section_title.dart';
@@ -177,7 +178,12 @@ class _SaveBar extends StatelessWidget {
                 child: LoadingButton(
                   label: "저장",
                   loading: viewModel.isSaving.value,
-                  onPressed: viewModel.isChanged ? viewModel.saveTags : null,
+                  onPressed: viewModel.isChanged
+                      ? () async {
+                          final saved = await viewModel.saveTags();
+                          if (saved && context.mounted) closeScreen(context);
+                        }
+                      : null,
                 ),
               ),
             ],

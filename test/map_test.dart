@@ -81,6 +81,7 @@ void main() {
         GetPage(name: '/home', page: () => Scaffold(body: Center(child: home))),
         GetPage(name: '/login', page: () => const Scaffold(body: Text("로그인 화면"))),
         GetPage(name: '/album', page: () => const Scaffold(body: Text("앨범"))),
+        GetPage(name: '/notice', page: () => const Scaffold(body: Text("알림으로 연 화면"))),
         GetPage(name: '/tag', page: () => const TagSelectionScreen()),
         GetPage(name: '/photo', page: () => const PhotoScreen()),
       ],
@@ -136,10 +137,15 @@ void main() {
     await tester.tap(find.text("숲"), warnIfMissed: false);
     expect(viewModel.selectedTags, {"산", "바다", "고양이"});
 
-    // 저장이 끝나면 태그 화면만 닫는다.
+    // 저장이 끝나면 태그 화면만 닫고, 그 위에 뜬 오류 창은 남긴다.
+    showErrorPopup("위치를 저장하지 못했습니다.");
+    await settle(tester);
     saved.complete();
     await pumpUntil(tester, () => !viewModel.isSaving.value);
+    expect(find.text("위치를 저장하지 못했습니다."), findsOneWidget);
+    await tap(tester, find.text("확인"));
     expect(Get.currentRoute, '/home');
+    expect(find.text("홈"), findsOneWidget);
     expect(viewModel.savedTags, {"산", "바다", "고양이"});
     expect(viewModel.isChanged, isFalse);
   });
@@ -226,14 +232,28 @@ void main() {
 
     bool isDeleted() => Get.find<GoogleMapViewModel>().removedPhotoIds.contains(9);
 
-    testWidgets('오류 창이 떠도 끝나면 사진 화면을 닫는다', (tester) async {
+    testWidgets('오류 창이 뜨면 사진 화면만 닫고 창은 남긴다', (tester) async {
       await startDeleting(tester);
       showErrorPopup("좋아요를 반영하지 못했습니다.");
       await settle(tester);
       deleted.complete();
       await pumpUntil(tester, isDeleted);
-      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(PhotoScreen, skipOffstage: false), findsNothing);
+      await tap(tester, find.text("확인"));
       expect(Get.currentRoute, '/album');
+      expect(find.text("앨범"), findsOneWidget);
+    });
+
+    testWidgets('알림을 눌러 다른 화면을 열었으면 그 화면은 닫지 않는다', (tester) async {
+      await startDeleting(tester);
+      Get.toNamed('/notice');
+      await settle(tester);
+      deleted.complete();
+      await pumpUntil(tester, isDeleted);
+      expect(find.text("알림으로 연 화면"), findsOneWidget);
+      Get.back();
+      await settle(tester);
+      expect(find.text("앨범"), findsOneWidget);
     });
 
     testWidgets('사진 화면을 나갔으면 아래의 화면을 닫지 않는다', (tester) async {

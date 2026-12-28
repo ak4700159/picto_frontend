@@ -5,6 +5,7 @@ import 'package:picto_frontend/models/user.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/widgets/empty_view.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 import 'package:picto_frontend/widgets/section_title.dart';
@@ -44,7 +45,7 @@ class _FolderInvitationSendScreenState extends State<FolderInvitationSendScreen>
 
   Future<void> _send() async {
     final sent = await _viewModel.sendInvitation(folderId: _folderId);
-    if (sent && mounted) Get.back();
+    if (sent && mounted) closeScreen(context);
   }
 
   @override

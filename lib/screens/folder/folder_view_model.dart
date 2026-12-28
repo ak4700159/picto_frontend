@@ -5,6 +5,7 @@ import 'package:picto_frontend/models/chatting_msg.dart';
 import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/calendar/calendar_event.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/chatting_scheduler_service/chatting_api.dart';
 import 'package:picto_frontend/services/chatting_scheduler_service/chatting_socket.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
@@ -97,12 +98,12 @@ class FolderViewModel extends GetxController {
 
   /// 폴더 목록과 내용을 서버와 맞춘다. 목록을 받지 못하면 DioException을 던지고 이전 목록을 그대로 둔다.
   Future<void> resetFolder() async {
-    final ownerId = UserManagerApi().ownerId;
+    final isCurrent = AuthSession().watchLogin();
     final latest = {
       for (final folder in await FolderManagerApi().getFolders()) folder.folderId: folder,
     };
     // 받는 사이에 로그아웃했으면 버린다.
-    if (UserManagerApi().ownerId != ownerId) return;
+    if (!isCurrent()) return;
     folders.removeWhere((folderId, _) => !latest.containsKey(folderId));
     latest.forEach((folderId, folder) => folders.putIfAbsent(folderId, () => folder));
     await Future.wait(folders.values.map((folder) => folder.update()));
@@ -150,12 +151,10 @@ class FolderViewModel extends GetxController {
     isLoading.value = folder.photos.isEmpty;
     _connectChat(folder);
 
-    final complete = await folder.update();
+    final complete = await refreshFolder(folder);
     // 불러오는 사이에 나갔거나 다른 폴더로 옮겼으면 그만둔다.
     if (currentFolder.value != folder) return;
-    _showPhotos(folder, complete: complete);
     isLoading.value = false;
-    folders.refresh();
     if (!complete && !isPhotoFailed.value) {
       showErrorPopup("폴더 내용을 모두 불러오지 못했습니다. 아래로 당겨서 다시 시도해주세요.");
     }

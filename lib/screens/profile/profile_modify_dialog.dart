@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/utils/validator.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
@@ -38,17 +40,18 @@ class _ProfileModifyDialogState extends State<_ProfileModifyDialog> {
   Future<void> _submit() async {
     if (_sending || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _sending = true);
+    final isCurrent = AuthSession().watchLogin();
     try {
       await _viewModel.modifyProfile(
         accountName: _accountController.text.trim(),
         intro: _introController.text.trim(),
         profileActive: _profileActive,
       );
-      if (mounted) Get.back();
-      showMsgPopup("프로필을 수정했습니다.");
+      if (mounted) closeScreen(context);
+      if (isCurrent()) showMsgPopup("프로필을 수정했습니다.");
     } on DioException catch (e) {
       if (mounted) setState(() => _sending = false);
-      showErrorPopup(errorMessage(e, "프로필을 수정하지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "프로필을 수정하지 못했습니다."));
     }
   }
 

@@ -5,7 +5,9 @@ import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/empty_view.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
@@ -36,13 +38,14 @@ class _ProfilePhotoPickerState extends State<_ProfilePhotoPicker> {
 
   Future<void> _apply() async {
     setState(() => _sending = true);
+    final isCurrent = AuthSession().watchLogin();
     try {
       await _profileViewModel.changeProfilePhoto(_selectedId!);
-      if (mounted) Get.back();
-      showMsgPopup("대표 사진을 바꿨습니다.");
+      if (mounted) closeScreen(context);
+      if (isCurrent()) showMsgPopup("대표 사진을 바꿨습니다.");
     } on DioException catch (e) {
       if (mounted) setState(() => _sending = false);
-      showErrorPopup(errorMessage(e, "대표 사진을 바꾸지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "대표 사진을 바꾸지 못했습니다."));
     }
   }
 

@@ -45,7 +45,7 @@ class _FolderChatScreenState extends State<FolderChatScreen> with AutomaticKeepA
               return Column(
                 children: [
                   if (isFailed) const _FailedBar(),
-                  const Expanded(child: _MessageList()),
+                  Expanded(child: _MessageList(folder: widget.folder)),
                 ],
               );
             }),
@@ -118,7 +118,9 @@ class _FailedBar extends StatelessWidget {
 }
 
 class _MessageList extends StatelessWidget {
-  const _MessageList();
+  const _MessageList({required this.folder});
+
+  final Folder folder;
 
   @override
   Widget build(BuildContext context) {
@@ -144,6 +146,7 @@ class _MessageList extends StatelessWidget {
               final i = messages.length - 1 - index;
               return ChatBubble(
                 key: ValueKey(messages[i].chattingId),
+                folder: folder,
                 message: messages[i],
                 previous: i > 0 ? messages[i - 1] : null,
                 next: index > 0 ? messages[i + 1] : null,

@@ -4,6 +4,7 @@ import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
@@ -28,6 +29,7 @@ class MapViewModel extends GetxController {
     final position = Get.find<GoogleMapViewModel>().currentPosition.value;
     if (position == null) return;
     Get.back();
+    final isCurrent = AuthSession().watchLogin();
     try {
       await PhotoStoreApi().saveFrame(UploadRequest(
         userId: UserManagerApi().ownerId!,
@@ -36,9 +38,9 @@ class MapViewModel extends GetxController {
         frameActive: true,
         sharedActive: false,
       ));
-      showMsgPopup("위치를 저장했습니다.");
+      if (isCurrent()) showMsgPopup("위치를 저장했습니다.");
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "위치를 저장하지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "위치를 저장하지 못했습니다."));
     }
   }
 }

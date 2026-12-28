@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/utils/validator.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
@@ -32,6 +34,7 @@ class _FolderCreateScreenState extends State<FolderCreateScreen> {
   Future<void> _createFolder() async {
     if (_creating || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _creating = true);
+    final isCurrent = AuthSession().watchLogin();
     try {
       await FolderManagerApi().createFolder(
         folderName: _nameController.text.trim(),
@@ -39,16 +42,17 @@ class _FolderCreateScreenState extends State<FolderCreateScreen> {
       );
     } on DioException catch (e) {
       if (mounted) setState(() => _creating = false);
-      showErrorPopup(errorMessage(e, "폴더를 만들지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "폴더를 만들지 못했습니다."));
       return;
     }
+    if (!isCurrent()) return;
     try {
       await Get.find<FolderViewModel>().resetFolder();
     } on DioException {
       // 폴더는 만들어졌다. 폴더 목록을 아래로 당기면 다시 받는다.
     }
-    if (mounted) Get.back();
-    showMsgPopup("새 폴더를 만들었습니다.");
+    if (mounted) closeScreen(context);
+    if (isCurrent()) showMsgPopup("새 폴더를 만들었습니다.");
   }
 
   @override

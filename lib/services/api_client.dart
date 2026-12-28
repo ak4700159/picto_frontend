@@ -92,12 +92,15 @@ class AuthInterceptor extends Interceptor {
     final session = AuthSession();
     final refreshToken = session.refreshToken;
     if (refreshToken == null) return false;
+    // 재발급받는 사이에 로그아웃했으면, 다음에 로그인한 계정의 토큰을 덮어쓰거나 지우지 않는다.
+    final isCurrent = session.watchLogin();
     try {
       final response = await createPictoDio().post(
         "/user-manager/refresh-token",
         data: {"refreshToken": refreshToken},
         options: withoutAuth,
       );
+      if (!isCurrent()) return false;
       await session.save(
         accessToken: response.data["accessToken"],
         refreshToken: response.data["refreshToken"],
@@ -106,6 +109,7 @@ class AuthInterceptor extends Interceptor {
     } on DioException catch (e) {
       // 서버가 토큰을 거절한 때만 로그아웃한다. 네트워크 오류면 로그인 상태를 유지한다.
       if (e.response?.statusCode != 401) rethrow;
+      if (!isCurrent()) return false;
       await session.clear();
       onSessionExpired?.call();
       return false;

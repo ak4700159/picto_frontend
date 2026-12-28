@@ -5,6 +5,7 @@ import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/folder_cover.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
 import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/utils/close_screen.dart';
 import 'package:picto_frontend/widgets/empty_view.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 import 'package:picto_frontend/widgets/photo_thumbnail.dart';
@@ -17,8 +18,7 @@ class FolderSelectionScreen extends StatelessWidget {
 
   Future<void> _copy(BuildContext context) async {
     final copied = await Get.find<FolderSelectionViewModel>().copyPhoto(photoId: _photoId);
-    // 담는 동안 이 화면에서 나갔으면 다른 화면을 닫지 않는다.
-    if (copied && context.mounted) Get.back();
+    if (copied && context.mounted) closeScreen(context);
   }
 
   @override

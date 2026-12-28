@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -14,9 +15,12 @@ import 'package:picto_frontend/models/comfyui_result_photo.dart';
 import 'package:picto_frontend/models/photo_data.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/login/login_view_model.dart';
 import 'package:picto_frontend/screens/login/sub_screen/register_view_model.dart';
+import 'package:picto_frontend/screens/map/selection_bar_view_model.dart';
 import 'package:picto_frontend/services/auth_session.dart';
+import 'package:picto_frontend/utils/popup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const me = 7, friend = 8;
@@ -30,6 +34,7 @@ class FakeServer {
       final path = request.uri.path;
       await delays[path]?.future;
       final response = request.response
+        ..statusCode = failing.contains(path) ? 500 : 200
         ..headers.contentType = ContentType.json
         ..persistentConnection = false;
       final Object answer = switch (path.split("/").where((part) => part.isNotEmpty).toList()) {
@@ -45,7 +50,18 @@ class FakeServer {
             "tags": [],
             "user": {"accountName": "picto", "profileActive": true},
           },
+        ["folder-manager", "folders", "shares", "notices"] => [
+            {
+              "id": 3,
+              "folderId": 1,
+              "folderName": "가족 여행",
+              "senderId": 9,
+              "type": "INVITE",
+              "createdDatetime": 0,
+            },
+          ],
         ["folder-manager", ...] => [],
+        ["user-manager", "users", final id] => {"userId": int.parse(id), "accountName": "민수"},
         ["process"] => {"response": "기타\n답이에요"},
         ["upload", "upscale"] => {"success": true, "result": "result.jpg"},
         _ => {},
@@ -61,6 +77,9 @@ class FakeServer {
 
   // 주소 -> 완료할 때까지 답을 미룬다.
   final delays = <String, Completer<void>>{};
+
+  // 실패로 답할 주소
+  final failing = <String>{};
 
   int get port => _server.port;
 
@@ -94,6 +113,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     server.delays.clear();
+    server.failing.clear();
     directory = await Directory.systemTemp.createTemp("picto");
     Hive.init(directory.path);
     Get.testMode = true; // 화면 없이 이동한다.
@@ -219,6 +239,55 @@ void main() {
     await friendQuestion;
     expect(chatbot.waitingRoom.value, isNull);
     expect(chatbot.chatbotRooms.single.messages, hasLength(3));
+  });
+
+  testWidgets('로그아웃한 뒤에 온 저장과 초대의 결과는 다음 계정에 보이지 않는다', (tester) async {
+    Get.testMode = false;
+    await tester.pumpWidget(GetMaterialApp(
+      scaffoldMessengerKey: messengerKey,
+      initialRoute: '/login',
+      getPages: [
+        for (final name in ['/login', '/map']) GetPage(name: name, page: () => const Scaffold()),
+      ],
+    ));
+    final filter = Get.find<SelectionBarViewModel>();
+    final invitation = Get.find<FolderInvitationViewModel>();
+
+    await tester.runAsync(() async {
+      await login(me);
+      await invitation.getInvitation();
+      final notice = invitation.invitations.single.notice;
+      Completer<void> delay(String path) => server.delays[path] = Completer();
+
+      final replies = [
+        delay("/user-manager/filter"),
+        delay("/folder-manager/folders/shares/notices"),
+        delay("/folder-manager/folders/shares/notices/3"),
+      ];
+      final waiting = [
+        filter.changePeriod("하루"),
+        invitation.getInvitation(),
+        invitation.answerInvitation(notice, accept: true),
+      ];
+      await loginViewModel.logout();
+      await login(friend);
+      expect(filter.isSaving.value, isFalse);
+      expect(filter.period.value, "전체");
+
+      server.failing.add("/user-manager/filter");
+      for (final reply in replies) {
+        reply.complete();
+      }
+      await Future.wait(waiting);
+    });
+    await tester.pump();
+    expect(filter.period.value, "전체");
+    expect(invitation.invitations, isEmpty);
+    expect(invitation.answering, isEmpty);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
+    loginViewModel.leaveApp();
+    await tester.pump(const Duration(minutes: 1));
   });
 
   test('가입을 그만둔 뒤에 온 중복 확인 결과는 버린다', () async {
