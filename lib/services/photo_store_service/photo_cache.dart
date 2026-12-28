@@ -9,7 +9,7 @@ class PhotoCache<K> {
 
   // Map은 넣은 순서를 지키므로, 볼 때마다 다시 넣으면 맨 앞이 가장 오래 보지 않은 사진이다.
   final Map<K, Uint8List> _photos = {};
-  final Map<K, Future<Uint8List?>> _loading = {};
+  Map<K, Future<Uint8List?>> _loading = {};
   int _bytes = 0;
 
   Uint8List? operator [](K key) {
@@ -29,7 +29,7 @@ class PhotoCache<K> {
     try {
       final photo = await download();
       // 받는 사이에 비웠으면 이전 계정의 사진이므로 기억하지 않는다.
-      if (photo != null && loading.containsKey(key)) _add(key, photo);
+      if (photo != null && identical(loading, _loading)) _add(key, photo);
       return photo;
     } finally {
       loading.remove(key);
@@ -49,7 +49,7 @@ class PhotoCache<K> {
 
   void clear() {
     _photos.clear();
-    _loading.clear();
+    _loading = {};
     _bytes = 0;
   }
 }
