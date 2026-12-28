@@ -11,6 +11,43 @@ import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
+/// 이전 메시지를 이어서 받을 수 있는지
+enum OlderMessages {
+  /// 첫 메시지까지 모두 받았다.
+  none,
+
+  /// 더 있다. 위로 끝까지 올리면 받는다.
+  available,
+  loading,
+
+  /// 받지 못했다. 사용자가 다시 시도할 때까지 기다린다.
+  failed,
+}
+
+/// 방금 받은 최근 메시지 [latest]를 가지고 있던 [current]와 합친다. 모두 오래된 순서이다.
+///
+/// [lastId]까지는 빠짐없이 받았고, 그 뒤의 메시지는 [latest]를 기다리는 사이에 따로 도착한 것이다.
+/// [hasMore]는 [latest]보다 먼저 보낸 메시지가 서버에 더 있을 수 있다는 뜻이다.
+/// 끊긴 동안 한 번에 받을 수 없을 만큼 쌓였으면 hasGap이 true이고, 사이가 비지 않도록 이전 메시지를 뺀다.
+({List<ChatMsg> messages, bool hasGap}) mergeLatestMessages(
+  List<ChatMsg> current,
+  List<ChatMsg> latest, {
+  required int lastId,
+  required bool hasMore,
+}) {
+  final firstId = latest.firstOrNull?.chattingId ?? 0;
+  final hasGap = hasMore && lastId < firstId;
+  // 서버에 더 없으면 latest가 전부이므로, 그 앞의 메시지는 그동안 지워진 것이다.
+  final keepsOlder = hasMore && !hasGap;
+  final messages = {
+    ...current.where(
+        (message) => message.chattingId < firstId ? keepsOlder : message.chattingId > lastId),
+    ...latest,
+  }.toList()
+    ..sort((a, b) => a.chattingId.compareTo(b.chattingId));
+  return (messages: messages, hasGap: hasGap);
+}
+
 class FolderViewModel extends GetxController {
   // 폴더 식별번호 -> 폴더
   final RxMap<int, Folder> folders = <int, Folder>{}.obs;
@@ -19,17 +56,26 @@ class FolderViewModel extends GetxController {
   final Rxn<Folder> currentFolder = Rxn<Folder>();
   final RxList<Photo> currentPhotos = <Photo>[].obs;
   final RxBool isLoading = false.obs;
+  // 보여줄 사진이 하나도 없는데, 받지 못해서 그런 것이다.
+  final RxBool isPhotoFailed = false.obs;
 
   // 지금 보고 있는 폴더의 채팅. 오래된 순서
   final RxList<ChatMsg> currentMsgList = <ChatMsg>[].obs;
   final RxBool isChatLoading = false.obs;
+  // 최근 메시지를 받지 못했다.
+  final RxBool isChatFailed = false.obs;
+  final Rx<OlderMessages> olderMessages = OlderMessages.none.obs;
 
   // 이전 대화를 읽는 동안 새로 온 메시지의 수. 화면이 밀리지 않도록 맨 아래로 내려가면 보여준다.
   final RxInt unreadCount = 0.obs;
   final ScrollController chatScrollController = ScrollController();
   ChattingSocket? _chattingSocket;
-  bool _hasOlderMessages = false;
-  bool _isLoadingOlder = false;
+
+  // 빠짐없이 받은 마지막 메시지. 최근 메시지를 받는 동안과 받지 못했을 때만 있다.
+  int? _syncedId;
+
+  // 채팅을 보는 동안 지워진 메시지. 지워지기 전에 요청한 목록에 남아 있어도 되살아나지 않게 한다.
+  final Set<int> _deletedIds = {};
 
   Folder? get defaultFolder =>
       folders.values.toList().firstWhereOrNull((folder) => folder.isDefault);
@@ -37,7 +83,7 @@ class FolderViewModel extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    chatScrollController.addListener(_onChatScroll);
+    chatScrollController.addListener(checkChatPosition);
   }
 
   @override
@@ -63,6 +109,7 @@ class FolderViewModel extends GetxController {
   // 다른 계정으로 로그인할 때 이전 계정의 폴더를 모두 비운다.
   void clear() {
     disconnectChat();
+    _clearMessages();
     currentFolder.value = null;
     currentPhotos.clear();
     folders.clear();
@@ -71,7 +118,7 @@ class FolderViewModel extends GetxController {
   // 폴더 하나를 서버와 맞춘다. 일부를 받지 못하면 false
   Future<bool> refreshFolder(Folder folder) async {
     final complete = await folder.update();
-    _showPhotos(folder);
+    _showPhotos(folder, complete: complete);
     folders.refresh();
     return complete;
   }
@@ -108,104 +155,169 @@ class FolderViewModel extends GetxController {
     final complete = await folder.update();
     // 불러오는 사이에 다른 폴더로 옮겼으면 그만둔다.
     if (currentFolder.value != folder) return;
-    _showPhotos(folder);
+    _showPhotos(folder, complete: complete);
     isLoading.value = false;
     folders.refresh();
-    if (!complete) showErrorPopup("폴더 내용을 모두 불러오지 못했습니다. 아래로 당겨서 다시 시도해주세요.");
+    if (!complete && !isPhotoFailed.value) {
+      showErrorPopup("폴더 내용을 모두 불러오지 못했습니다. 아래로 당겨서 다시 시도해주세요.");
+    }
   }
 
   // 최근에 올린 사진부터 보여준다.
-  void _showPhotos(Folder folder) {
+  void _showPhotos(Folder folder, {bool complete = true}) {
     if (currentFolder.value != folder) return;
     currentPhotos.assignAll(folder.latestPhotos);
+    isPhotoFailed.value = !complete && folder.photos.isEmpty;
   }
 
   // ---------- 채팅 ----------
 
   void _connectChat(Folder folder) {
-    currentMsgList.clear();
-    unreadCount.value = 0;
+    _clearMessages();
     isChatLoading.value = true;
-    _chattingSocket = ChattingSocket(
+
+    late final ChattingSocket socket;
+    // 연결을 끊어도 서버가 확인해 줄 때까지는 이전 폴더의 메시지가 올 수 있다.
+    bool isCurrent() => _chattingSocket == socket;
+    socket = ChattingSocket(
       folderId: folder.folderId,
-      onConnect: () => _loadLatestMessages(folder),
-      onMessage: _addMessage,
-      onDelete: (chattingId) =>
-          currentMsgList.removeWhere((message) => message.chattingId == chattingId),
+      onConnect: loadLatestMessages,
+      onMessage: (message) {
+        if (isCurrent()) _addMessage(message);
+      },
+      onDelete: (chattingId) {
+        if (isCurrent()) _deleteMessage(chattingId);
+      },
       onError: showErrorPopup,
-    )..connectWebSocket();
+    );
+    _chattingSocket = socket..connectWebSocket();
   }
 
   void disconnectChat() {
     _chattingSocket?.disconnectWebSocket();
     _chattingSocket = null;
-    _hasOlderMessages = false;
-    currentMsgList.clear();
   }
+
+  void _clearMessages() {
+    currentMsgList.clear();
+    unreadCount.value = 0;
+    olderMessages.value = OlderMessages.none;
+    isChatFailed.value = false;
+    _syncedId = null;
+    _deletedIds.clear();
+  }
+
+  /// 화면에 보여줄 메시지. 이전 대화를 읽는 동안 새로 온 것은 뺀다.
+  List<ChatMsg> get visibleMessages =>
+      currentMsgList.sublist(0, currentMsgList.length - unreadCount.value);
 
   void _addMessage(ChatMsg message) {
     if (currentMsgList.contains(message)) return;
-    final isMine = message.userId == UserManagerApi().ownerId;
-    if (isMine) {
+    if (message.userId == UserManagerApi().ownerId) {
       scrollToLatest();
     } else if (_isReadingOlder) {
       unreadCount.value++;
     }
-    currentMsgList.add(message);
+    // 여러 명이 거의 동시에 보내면 순서가 바뀌어 올 수 있다.
+    final previous =
+        currentMsgList.lastIndexWhere((other) => other.chattingId < message.chattingId);
+    currentMsgList.insert(previous + 1, message);
   }
 
-  // 채팅에 연결될 때마다 최근 메시지를 받아, 연결이 끊긴 동안 바뀐 내용까지 맞춘다.
-  Future<void> _loadLatestMessages(Folder folder) async {
-    final lastId = currentMsgList.isEmpty ? 0 : currentMsgList.last.chattingId;
+  void _deleteMessage(int chattingId) {
+    _deletedIds.add(chattingId);
+    final index = currentMsgList.indexWhere((message) => message.chattingId == chattingId);
+    if (index < 0) return;
+    if (index >= visibleMessages.length) unreadCount.value--;
+    currentMsgList.removeAt(index);
+  }
+
+  Future<List<ChatMsg>> _getMessages(ChattingSocket socket, {int? before}) =>
+      ChattingApi().getMessages(folderId: socket.folderId, before: before);
+
+  Iterable<ChatMsg> _withoutDeleted(List<ChatMsg> messages) =>
+      messages.where((message) => !_deletedIds.contains(message.chattingId));
+
+  /// 최근 메시지를 받아, 연결이 끊긴 동안 바뀐 내용까지 맞춘다. 채팅에 연결될 때마다 부른다.
+  Future<void> loadLatestMessages() async {
+    final socket = _chattingSocket;
+    if (socket == null) return;
+    // 받지 못하고 다시 시도할 때는, 그 사이에 새 메시지가 왔더라도 처음에 가지고 있던 데서 이어야 한다.
+    final lastId = _syncedId ??= currentMsgList.lastOrNull?.chattingId ?? 0;
+    isChatFailed.value = false;
+    isChatLoading.value = currentMsgList.isEmpty;
     try {
-      final latest = await ChattingApi().getMessages(folderId: folder.folderId);
-      if (currentFolder.value != folder) return;
-      final isFull = latest.length == ChattingApi.pageSize;
-      final firstId = latest.isEmpty ? 0 : latest.first.chattingId;
-      // 끊긴 동안 한 번에 받을 수 없을 만큼 쌓였으면 사이가 비므로, 최근 메시지부터 다시 쌓는다.
-      final hasGap = isFull && lastId < firstId;
-      if (hasGap || lastId == 0) _hasOlderMessages = isFull;
-      currentMsgList.assignAll([
-        if (!hasGap) ...currentMsgList.where((message) => message.chattingId < firstId),
-        ...latest,
-        // 불러오는 사이에 도착한 메시지
-        ...currentMsgList
-            .where((message) => message.chattingId > lastId && !latest.contains(message)),
-      ]);
+      final page = await _getMessages(socket);
+      // 받는 사이에 다른 폴더로 옮겼으면 버린다.
+      if (_chattingSocket != socket) return;
+      _syncedId = null;
+      _showLatestMessages(
+        _withoutDeleted(page).toList(),
+        lastId: lastId,
+        hasMore: page.length == ChattingApi.pageSize,
+      );
     } on DioException {
-      // 지금까지 받은 메시지를 그대로 보여준다. 다시 연결되면 또 불러온다.
+      if (_chattingSocket == socket) isChatFailed.value = true;
     } finally {
-      if (currentFolder.value == folder) isChatLoading.value = false;
+      if (_chattingSocket == socket) isChatLoading.value = false;
     }
   }
 
-  // 위로 끝까지 올리면 이전 메시지를 이어서 받는다.
-  Future<void> _loadOlderMessages() async {
-    final folder = currentFolder.value;
-    if (folder == null || !_hasOlderMessages || _isLoadingOlder || currentMsgList.isEmpty) return;
-    _isLoadingOlder = true;
+  void _showLatestMessages(List<ChatMsg> latest, {required int lastId, required bool hasMore}) {
+    final (:messages, :hasGap) =
+        mergeLatestMessages(currentMsgList, latest, lastId: lastId, hasMore: hasMore);
+
+    // 이전에 받아 둔 메시지가 앞에 남아 있으면, 그보다 앞에 더 있는지는 이미 알고 있다.
+    final isRestarted = messages.firstOrNull == latest.firstOrNull;
+    if (!hasMore) {
+      olderMessages.value = OlderMessages.none;
+    } else if (isRestarted && olderMessages.value != OlderMessages.loading) {
+      olderMessages.value = OlderMessages.available;
+    }
+
+    final seenId = visibleMessages.lastOrNull?.chattingId ?? 0;
+    currentMsgList.assignAll(messages);
+    if (hasGap) {
+      scrollToLatest();
+    } else if (_isReadingOlder) {
+      unreadCount.value = messages.where((message) => message.chattingId > seenId).length;
+    }
+  }
+
+  /// 가지고 있는 첫 메시지보다 먼저 보낸 메시지를 받는다.
+  Future<void> loadOlderMessages() async {
+    final socket = _chattingSocket;
+    final firstId = currentMsgList.firstOrNull?.chattingId;
+    if (socket == null || firstId == null) return;
+    if (olderMessages.value case OlderMessages.none || OlderMessages.loading) return;
+    olderMessages.value = OlderMessages.loading;
     try {
-      final firstId = currentMsgList.first.chattingId;
-      final older = await ChattingApi().getMessages(folderId: folder.folderId, before: firstId);
-      // 받는 사이에 폴더를 옮기거나 처음부터 다시 받았으면 버린다.
-      if (currentFolder.value != folder || currentMsgList.firstOrNull?.chattingId != firstId) {
+      final older = await _getMessages(socket, before: firstId);
+      if (_chattingSocket != socket) return;
+      // 받는 사이에 최근 메시지부터 다시 쌓았으면 이어지지 않으므로 버린다.
+      if (currentMsgList.firstOrNull?.chattingId != firstId) {
+        olderMessages.value = OlderMessages.available;
         return;
       }
-      _hasOlderMessages = older.length == ChattingApi.pageSize;
-      currentMsgList.insertAll(0, older);
+      olderMessages.value =
+          older.length == ChattingApi.pageSize ? OlderMessages.available : OlderMessages.none;
+      currentMsgList.insertAll(0, _withoutDeleted(older));
     } on DioException {
-      // 다시 스크롤하면 또 불러온다.
-    } finally {
-      _isLoadingOlder = false;
+      if (_chattingSocket == socket) olderMessages.value = OlderMessages.failed;
     }
   }
 
   // 채팅 목록은 아래에서 위로 쌓이므로, 위치가 0이면 맨 아래를 보고 있는 것이다.
   bool get _isReadingOlder => chatScrollController.hasClients && chatScrollController.offset > 80;
 
-  void _onChatScroll() {
+  /// 스크롤하거나 목록이 바뀌면 부른다.
+  void checkChatPosition() {
+    if (!chatScrollController.hasClients) return;
     if (!_isReadingOlder) unreadCount.value = 0;
-    if (chatScrollController.position.extentAfter < 600) _loadOlderMessages();
+    if (olderMessages.value == OlderMessages.available &&
+        chatScrollController.position.extentAfter < 600) {
+      loadOlderMessages();
+    }
   }
 
   // 채팅 전송. 연결되어 있지 않으면 false

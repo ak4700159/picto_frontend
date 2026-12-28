@@ -1,126 +1,129 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:picto_frontend/models/chatting_msg.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/widgets/user_avatar.dart';
 
-// 날짜 버블인지 확인할 것
+/// 메시지 하나. 앞뒤 메시지를 보고 날짜, 보낸 사람, 시각을 한 번씩만 보여준다.
 class ChatBubble extends StatelessWidget {
-  final ChatMsg msg;
-  final folderViewModel = Get.find<FolderViewModel>();
+  const ChatBubble({super.key, required this.message, this.previous, this.next});
 
-  ChatBubble({super.key, required this.msg});
+  final ChatMsg message;
+  final ChatMsg? previous;
+  final ChatMsg? next;
+
+  static const _avatarSize = 36.0;
 
   @override
   Widget build(BuildContext context) {
-    final isMe = UserManagerApi().ownerId == msg.userId;
-    return isMe ? _getMyChat(msg) : _getOtherChat(msg, context);
-  }
+    final textTheme = Theme.of(context).textTheme;
+    final isMine = message.userId == UserManagerApi().ownerId;
+    final sentAt = _sentAt(message);
+    final startsDay = previous == null || !DateUtils.isSameDay(_sentAt(previous!), sentAt);
+    final startsGroup = startsDay || previous!.userId != message.userId;
+    // 같은 분에 이어서 보낸 메시지는 마지막에만 시각을 적는다.
+    final showsTime = next?.userId != message.userId ||
+        !DateUtils.isSameDay(_sentAt(next!), sentAt) ||
+        _formatTime(_sentAt(next!)) != _formatTime(sentAt);
 
-  Widget _getMyChat(ChatMsg msg) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.end,
+    final bubble = Flexible(
+      child: Container(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.72),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: isMine ? PictoColors.primary : PictoColors.surface,
+          borderRadius: BorderRadius.circular(18).copyWith(
+            topLeft: startsGroup && !isMine ? const Radius.circular(4) : null,
+            topRight: startsGroup && isMine ? const Radius.circular(4) : null,
+          ),
+        ),
+        child: Text(
+          message.content,
+          style: textTheme.bodyLarge?.copyWith(
+            height: 1.4,
+            color: isMine ? Colors.white : null,
+          ),
+        ),
+      ),
+    );
+    final time = Text(_formatTime(sentAt), style: textTheme.labelSmall);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Text(
-            formatDate(msg.sendDatetime).substring("0000-00-00".length),
-            style: TextStyle(fontSize: 10, color: Colors.grey, fontFamily: "NotoSansKR"),
+        if (startsDay) _DateDivider(date: sentAt),
+        SizedBox(height: startsDay ? 0 : (startsGroup ? 16 : 4)),
+        if (isMine)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 6,
+            children: [if (showsTime) time, bubble],
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              if (startsGroup)
+                UserAvatar(
+                  userId: message.userId,
+                  photoId: Get.find<FolderViewModel>()
+                      .currentFolder
+                      .value
+                      ?.getUser(message.userId)
+                      ?.profilePhotoId,
+                  size: _avatarSize,
+                )
+              else
+                const SizedBox(width: _avatarSize),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    if (startsGroup) Text(message.accountName, style: textTheme.labelMedium),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: 6,
+                      children: [bubble, if (showsTime) time],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ),
-        Container(
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: PictoColors.primary,
-            borderRadius: BorderRadius.only(
-              topRight: Radius.circular(8),
-              topLeft: Radius.circular(15),
-              bottomLeft: Radius.circular(15),
-              bottomRight: Radius.circular(15),
-            ),
-          ),
-          child: Text(
-            msg.content,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.white,
-              fontFamily: "NotoSansKR",
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ),
       ],
     );
   }
 
-  Widget _getOtherChat(ChatMsg msg, BuildContext context) {
-    return IntrinsicHeight(
+  static DateTime _sentAt(ChatMsg message) =>
+      DateTime.fromMillisecondsSinceEpoch(message.sendDatetime);
+
+  static String _formatTime(DateTime date) => DateFormat.jm('ko').format(date);
+}
+
+class _DateDivider extends StatelessWidget {
+  const _DateDivider({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Row(
+        spacing: 12,
         children: [
-          Column(
-            children: [
-              UserAvatar(
-                userId: msg.userId,
-                photoId: folderViewModel.currentFolder.value?.getUser(msg.userId)?.profilePhotoId,
-              ),
-            ],
+          const Expanded(child: Divider()),
+          Text(
+            DateFormat.yMMMMEEEEd('ko').format(date),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                msg.accountName,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.black,
-                  fontFamily: "NotoSansKR",
-                  fontWeight: FontWeight.w300,
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: 2),
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.only(
-                        topRight: Radius.circular(15),
-                        topLeft: Radius.circular(8),
-                        bottomLeft: Radius.circular(15),
-                        bottomRight: Radius.circular(15),
-                      ),
-                    ),
-                    child: Text(
-                      msg.content,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: PictoColors.primary,
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      formatDate(msg.sendDatetime).substring("0000-00-00".length),
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.grey,
-                        fontFamily: "NotoSansKR",
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          const Expanded(child: Divider()),
         ],
       ),
     );

@@ -1,165 +1,168 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
-import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_chat_screen.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_photo_screen.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-import 'sub_screen/chat_photo/folder_photo_screen.dart';
-
-class FolderFrame extends StatelessWidget {
+/// 폴더 하나의 사진과 채팅
+class FolderFrame extends StatefulWidget {
   const FolderFrame({super.key});
 
   @override
+  State<FolderFrame> createState() => _FolderFrameState();
+}
+
+class _FolderFrameState extends State<FolderFrame> with SingleTickerProviderStateMixin {
+  final Folder _folder = Get.arguments["folder"];
+
+  // 탭을 옮기면 키보드를 내린다.
+  late final _tabController = TabController(length: 2, vsync: this)
+    ..addListener(() => FocusManager.instance.primaryFocus?.unfocus());
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final Folder folder = Get.arguments["folder"];
-    final bool isMine = folder.generatorId == UserManagerApi().ownerId;
-    return DefaultTabController(
-      length: 2,
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) Get.find<FolderViewModel>().disconnectChat();
+      },
       child: Scaffold(
         appBar: AppBar(
-          scrolledUnderElevation: 0,
-          centerTitle: true,
-          automaticallyImplyLeading: false,
-          backgroundColor: Colors.white,
-          title: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(
-              folder.name,
-              style: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: PictoColors.primary,
-              ),
-            ),
-          ),
-          actions: [
-            PopupMenuButton<String>(
-              padding: EdgeInsets.all(0),
-              menuPadding: EdgeInsets.all(0),
-              color: Colors.white,
-              icon: const Icon(Icons.more_vert, color: PictoColors.primary),
-              itemBuilder: (context) => [
-                if (!folder.isDefault)
-                  PopupMenuItem(
-                    padding: EdgeInsets.all(4),
-                    onTap: () => showConfirmDialog(
-                      title: isMine ? "폴더를 삭제할까요?" : "폴더에서 나갈까요?",
-                      confirmText: isMine ? "삭제" : "나가기",
-                      destructive: true,
-                      onConfirm: () => _removeFolder(folder, isMine),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.folder_delete,
-                          color: PictoColors.primary,
-                        ),
-                        Text(
-                          isMine ? " 폴더 삭제" : " 폴더 나가기",
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.black,
-                            fontFamily: "NotoSansKR",
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (!folder.isDefault)
-                  PopupMenuItem(
-                    padding: EdgeInsets.all(4),
-                    onTap: () {
-                      Get.find<FolderInvitationViewModel>().selectedUsers.clear();
-                      Get.toNamed('/folder/invite/send', arguments: {"folderId": folder.folderId});
-                    },
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.send,
-                          color: PictoColors.primary,
-                        ),
-                        Text(
-                          " 초대 알림 전송",
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.black,
-                            fontFamily: "NotoSansKR",
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                PopupMenuItem(
-                  padding: EdgeInsets.all(4),
-                  onTap: () => Get.toNamed('/folder/info', arguments: {"folder": folder}),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info,
-                        color: PictoColors.primary,
-                      ),
-                      Text(
-                        " 폴더 정보",
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.black,
-                          fontFamily: "NotoSansKR",
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            )
-          ],
+          title: _FolderTitle(folder: _folder),
+          actions: [_FolderMenu(folder: _folder), const SizedBox(width: 4)],
           bottom: TabBar(
-            indicatorSize: TabBarIndicatorSize.tab,
-            dividerColor: Colors.grey,
-            indicator: BoxDecoration(
-              color: PictoColors.primary,
-            ),
-            indicatorColor: Colors.white,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.grey,
-            labelStyle: TextStyle(
-              fontFamily: "NotoSansKR",
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.black,
-            ),
-            tabs: [
-              Tab(text: "저장된 사진"),
-              Tab(text: "채팅"),
-            ],
+            controller: _tabController,
+            tabs: const [Tab(text: "사진"), Tab(text: "채팅")],
           ),
         ),
         body: TabBarView(
+          controller: _tabController,
           children: [
-            FolderPhotoScreen(),
-            FolderChatScreen(),
+            FolderPhotoScreen(folder: _folder),
+            FolderChatScreen(folder: _folder),
           ],
         ),
       ),
     );
   }
+}
 
-  Future<void> _removeFolder(Folder folder, bool isMine) async {
+class _FolderTitle extends StatelessWidget {
+  const _FolderTitle({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        Text(
+          folder.displayName,
+          style: textTheme.titleMedium?.copyWith(fontSize: 18, height: 1.3),
+          overflow: TextOverflow.ellipsis,
+        ),
+        Obx(() {
+          // 사진과 참여자는 폴더 목록을 서버와 맞출 때마다 바뀐다.
+          final latest = Get.find<FolderViewModel>().folders[folder.folderId] ?? folder;
+          return Text(
+            [
+              "사진 ${latest.photos.length}장",
+              if (latest.isShared) "${latest.users.length}명",
+            ].join(" · "),
+            style: textTheme.bodySmall?.copyWith(height: 1.3),
+          );
+        }),
+      ],
+    );
+  }
+}
+
+class _FolderMenu extends StatelessWidget {
+  const _FolderMenu({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final isMine = folder.generatorId == UserManagerApi().ownerId;
+    return PopupMenuButton<void>(
+      tooltip: "폴더 메뉴",
+      position: PopupMenuPosition.under,
+      itemBuilder: (context) => [
+        if (!folder.isDefault)
+          PopupMenuItem(
+            onTap: _invite,
+            child: const _MenuLabel(icon: Icons.person_add_alt, text: "친구 초대"),
+          ),
+        PopupMenuItem(
+          onTap: () => Get.toNamed('/folder/info', arguments: {"folder": folder}),
+          child: const _MenuLabel(icon: Icons.info_outline, text: "폴더 정보"),
+        ),
+        if (!folder.isDefault)
+          PopupMenuItem(
+            onTap: () => showConfirmDialog(
+              title: isMine ? "폴더를 삭제할까요?" : "폴더에서 나갈까요?",
+              message: isMine
+                  ? "함께 쓰는 친구에게서도 폴더와 대화가 사라져요. 올린 사진은 '내 사진'에 그대로 남아요."
+                  : "다시 들어오려면 초대를 받아야 해요.",
+              confirmText: isMine ? "삭제" : "나가기",
+              destructive: true,
+              onConfirm: () => _remove(isMine),
+            ),
+            child: _MenuLabel(
+              icon: isMine ? Icons.delete_outline : Icons.logout,
+              text: isMine ? "폴더 삭제" : "폴더 나가기",
+              color: PictoColors.error,
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _invite() {
+    Get.find<FolderInvitationViewModel>().selectedUsers.clear();
+    Get.toNamed('/folder/invite/send', arguments: {"folderId": folder.folderId});
+  }
+
+  Future<void> _remove(bool isMine) async {
     try {
       await Get.find<FolderViewModel>().removeFolder(folder);
       Get.back(); // 폴더 화면에서 나가기
-      showMsgPopup(isMine ? "폴더가 삭제되었습니다" : "폴더를 나갔습니다.");
+      showMsgPopup(isMine ? "폴더를 삭제했습니다." : "폴더에서 나갔습니다.");
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, isMine ? "폴더를 삭제하지 못했습니다." : "폴더를 나가지 못했습니다."));
+      showErrorPopup(errorMessage(e, isMine ? "폴더를 삭제하지 못했습니다." : "폴더에서 나가지 못했습니다."));
     }
+  }
+}
+
+class _MenuLabel extends StatelessWidget {
+  const _MenuLabel({required this.icon, required this.text, this.color = PictoColors.ink});
+
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 12,
+      children: [
+        Icon(icon, size: 20, color: color),
+        Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color)),
+      ],
+    );
   }
 }
