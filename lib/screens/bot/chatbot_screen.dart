@@ -15,11 +15,17 @@ class ChatbotScreen extends StatelessWidget {
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         appBar: AppBar(title: const Text("픽토리")),
-        body: const Column(
-          children: [
-            Expanded(child: _Conversation()),
-            ChatbotInputBar(),
-          ],
+        body: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            children: [
+              const Expanded(child: _Conversation()),
+              // 낮은 화면에서 사진을 붙이고 키보드를 올려도 보내기 버튼까지 보이게 한다.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+                child: const SingleChildScrollView(reverse: true, child: ChatbotInputBar()),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -121,6 +127,15 @@ class _StarterPrompts extends StatelessWidget {
 
   final bool enabled;
 
+  // 질문과 함께 보낼 사진의 수. 칩의 글은 한 줄만 보이므로 질문을 짧게 쓴다.
+  static const _prompts = {
+    "이 사진을 평가해줘": 1,
+    "두 사진을 비교해줘": 2,
+    "이 사진과 비슷한 사진을 찾아줘": 1,
+    "이 근처에서 찍은 사진을 찾아줘": 0,
+    "야경을 잘 찍는 방법을 알려줘": 0,
+  };
+
   @override
   Widget build(BuildContext context) {
     final viewModel = Get.find<ChatbotViewModel>();
@@ -132,16 +147,17 @@ class _StarterPrompts extends StatelessWidget {
         spacing: 4,
         children: [
           Text("이렇게 물어보세요", style: Theme.of(context).textTheme.labelMedium),
-          for (final prompt in ["이 사진을 평가해줘", "두 사진을 비교해줘", "이 사진과 비슷한 사진을 찾아줘"])
+          for (final MapEntry(key: prompt, value: count) in _prompts.entries)
             ActionChip(
-              avatar: const Icon(Icons.add_photo_alternate_outlined, color: PictoColors.primary),
+              avatar: count == 0
+                  ? null
+                  : const Icon(Icons.add_photo_alternate_outlined, color: PictoColors.primary),
               label: Text(prompt),
-              onPressed: enabled ? () => viewModel.attachPhotos(prompt: prompt) : null,
-            ),
-          for (final prompt in ["이 근처에서 찍은 사진을 찾아줘", "야경을 선명하게 찍는 방법을 알려줘"])
-            ActionChip(
-              label: Text(prompt),
-              onPressed: enabled ? () => viewModel.sendMsg(prompt) : null,
+              onPressed: !enabled
+                  ? null
+                  : count == 0
+                      ? () => viewModel.sendMsg(prompt)
+                      : () => viewModel.attachPhotos(prompt: prompt, count: count),
             ),
         ],
       ),

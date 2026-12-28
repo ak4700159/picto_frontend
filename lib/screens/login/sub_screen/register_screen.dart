@@ -228,31 +228,26 @@ class _EmailStepState extends State<_EmailStep> {
         title: "이메일 확인",
         done: isAvailable,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Expanded(
-                child: TextFormField(
-                  key: _fieldKey,
-                  focusNode: _focusNode,
-                  readOnly: isAvailable || loading,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(
-                    labelText: "이메일",
-                    helperText: isAvailable ? "사용할 수 있는 이메일이에요." : "로그인할 때 쓰는 이메일이에요.",
-                  ),
-                  validator: emailValidator,
-                  onChanged: _viewModel.changeEmail,
-                  onFieldSubmitted: (_) => _check(),
-                ),
+          _FieldWithButton(
+            field: TextFormField(
+              key: _fieldKey,
+              focusNode: _focusNode,
+              readOnly: isAvailable || loading,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.email],
+              decoration: InputDecoration(
+                labelText: "이메일",
+                helperText: isAvailable ? "사용할 수 있는 이메일이에요." : "로그인할 때 쓰는 이메일이에요.",
+                helperMaxLines: 2,
               ),
-              isAvailable
-                  ? _StepButton(label: "바꾸기", onPressed: canChange ? _change : null)
-                  : _StepButton(label: "중복 확인", loading: loading, onPressed: _check),
-            ],
+              validator: emailValidator,
+              onChanged: _viewModel.changeEmail,
+              onFieldSubmitted: (_) => _check(),
+            ),
+            button: isAvailable
+                ? _StepButton(label: "바꾸기", onPressed: canChange ? _change : null)
+                : _StepButton(label: "중복 확인", loading: loading, onPressed: _check),
           ),
         ],
       );
@@ -297,33 +292,27 @@ class _EmailCodeStepState extends State<_EmailCodeStep> {
               onPressed: _viewModel.sendEmailCode,
             )
           else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    key: _fieldKey,
-                    autofocus: true,
-                    // 코드는 영문과 숫자로 되어 있다.
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.oneTimeCode],
-                    decoration: const InputDecoration(
-                      labelText: "메일로 받은 인증코드",
-                      helperText: "10분 안에 6자리를 입력해주세요.",
-                      helperMaxLines: 2,
-                    ),
-                    validator: emailCodeValidator,
-                    onFieldSubmitted: (_) => _verify(),
-                  ),
+            _FieldWithButton(
+              field: TextFormField(
+                key: _fieldKey,
+                autofocus: true,
+                // 코드는 영문과 숫자로 되어 있다.
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: const InputDecoration(
+                  labelText: "메일로 받은 인증코드",
+                  helperText: "10분 안에 6자리를 입력해주세요.",
+                  helperMaxLines: 2,
                 ),
-                _StepButton(
-                  label: "확인",
-                  loading: _viewModel.emailCodeVerifyLoading.value,
-                  onPressed: _verify,
-                ),
-              ],
+                validator: emailCodeValidator,
+                onFieldSubmitted: (_) => _verify(),
+              ),
+              button: _StepButton(
+                label: "확인",
+                loading: _viewModel.emailCodeVerifyLoading.value,
+                onPressed: _verify,
+              ),
             ),
             Align(
               alignment: Alignment.centerLeft,
@@ -425,6 +414,30 @@ class _NameStep extends StatelessWidget {
   }
 }
 
+/// 입력칸과 그 옆의 버튼. 버튼의 높이를 입력칸에 맞춘다.
+class _FieldWithButton extends StatelessWidget {
+  const _FieldWithButton({required this.field, required this.button});
+
+  final Widget field;
+  final Widget button;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(child: field),
+        SizedBox(
+          // 입력칸의 높이에는 아래의 안내 문구도 들어 있어, 라벨과 글 두 줄의 높이로 셈한다.
+          height: 36 + MediaQuery.textScalerOf(context).scale(17) * 2,
+          child: button,
+        ),
+      ],
+    );
+  }
+}
+
 /// 단계마다 서버에 확인하는 버튼. 채운 버튼은 맨 아래 "가입하기" 하나만 둔다.
 class _StepButton extends StatelessWidget {
   const _StepButton({required this.label, this.loading = false, required this.onPressed});
@@ -437,8 +450,7 @@ class _StepButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
-        // 옆에 있는 입력칸과 높이를 맞춘다.
-        minimumSize: const Size(88, 56),
+        minimumSize: const Size(88, 52),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundColor: PictoColors.primary,
       ),

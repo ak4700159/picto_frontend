@@ -35,7 +35,7 @@ class _AddressTextState extends State<AddressText> {
       future: _address,
       builder: (context, snapshot) => switch (snapshot.data) {
         final address? => Text(address, style: style),
-        null => Text("주소를 찾는 중이에요", style: style.copyWith(color: PictoColors.faint)),
+        null => Text("주소를 찾는 중이에요", style: style.copyWith(color: PictoColors.subInk)),
       },
     );
   }

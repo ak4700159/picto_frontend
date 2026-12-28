@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:picto_frontend/models/comfyui_result_photo.dart';
+import 'package:picto_frontend/screens/login/account_box.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/comfyui_manager_service/comfyui_api.dart';
+import 'package:picto_frontend/utils/picker.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
 /// 고른 사진 한 장과 그 편집 상태
@@ -33,17 +35,24 @@ class ComfyuiViewModel extends GetxController {
   // 지울 대상
   final targetController = TextEditingController();
 
-  final ImagePicker _picker = ImagePicker();
-
   // 최근 결과 사진. 기기에 저장한다.
-  RxList<ComfyuiResultPhoto> previousPhotos = <ComfyuiResultPhoto>[].obs;
-  late Box box;
+  final RxList<ComfyuiResultPhoto> previousPhotos = <ComfyuiResultPhoto>[].obs;
 
-  @override
-  void onInit() async {
-    super.onInit();
-    box = await Hive.openBox('comfyui');
-    previousPhotos.addAll(box.values.whereType<ComfyuiResultPhoto>());
+  // 로그인한 계정의 결과 사진을 저장하는 상자
+  Box? _box;
+
+  /// 로그인한 계정의 최근 결과를 불러온다.
+  Future<void> load() async {
+    final box = _box = await openAccountBox('comfyui');
+    previousPhotos.value = box.values.whereType<ComfyuiResultPhoto>().toList();
+  }
+
+  /// 로그아웃할 때 모두 비운다. [deleteSaved]를 켜면 기기에 저장한 결과도 지운다.
+  void clear({bool deleteSaved = false}) {
+    reset();
+    deleteSaved ? _box?.deleteFromDisk() : _box?.close();
+    _box = null;
+    previousPhotos.clear();
   }
 
   @override
@@ -53,7 +62,7 @@ class ComfyuiViewModel extends GetxController {
   }
 
   Future<void> pickPhoto(ComfyuiPhotoType type) async {
-    final photo = await _picker.pickImage(source: ImageSource.gallery);
+    final photo = (await pickPhotos(1, original: true)).firstOrNull;
     if (photo == null) return;
     jobs[type] = EditJob(photo: photo, original: await photo.readAsBytes());
   }
@@ -88,14 +97,14 @@ class ComfyuiViewModel extends GetxController {
   void cancel(ComfyuiPhotoType type) => jobs[type]?.request?.cancel();
 
   /// 고른 사진과 결과를 비운다.
-  void clear(ComfyuiPhotoType type) {
+  void clearJob(ComfyuiPhotoType type) {
     cancel(type);
     jobs.remove(type);
     if (type == ComfyuiPhotoType.removing) targetController.clear();
   }
 
   /// 진행 중인 요청을 모두 취소하고 처음 상태로 돌린다.
-  void reset() => ComfyuiPhotoType.values.forEach(clear);
+  void reset() => ComfyuiPhotoType.values.forEach(clearJob);
 
   /// 편집한 사진을 갤러리에 저장한다.
   Future<void> saveToGallery(Uint8List photo) async {
@@ -118,15 +127,15 @@ class ComfyuiViewModel extends GetxController {
       data: data,
       createdTime: DateTime.now().millisecondsSinceEpoch,
     );
-    await box.put(photo.createdTime.toString(), photo);
     previousPhotos.add(photo);
+    await _box?.put(photo.createdTime.toString(), photo);
 
     final sameType = previousPhotos.where((p) => p.type == type).toList()
       ..sort((a, b) => a.createdTime.compareTo(b.createdTime));
     if (sameType.length > maxResults) {
       final oldest = sameType.first;
       previousPhotos.remove(oldest);
-      await box.delete(oldest.createdTime.toString());
+      await _box?.delete(oldest.createdTime.toString());
       showMsgPopup("$maxResults장이 넘어 가장 오래된 사진을 삭제했습니다.");
     }
   }

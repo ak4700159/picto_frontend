@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:picto_frontend/push_notification.dart';
+import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
@@ -39,7 +40,11 @@ class LoginViewModel extends GetxController {
     Get.find<SelectionBarViewModel>().convertFromJson(info["filter"]);
     Get.find<TagSelectionViewModel>().initTags(info["tags"]);
     Get.find<ProfileViewModel>().convertFromJson(info["user"]);
-    await Get.find<FolderViewModel>().resetFolder();
+    await Future.wait([
+      Get.find<FolderViewModel>().resetFolder(),
+      Get.find<ChatbotViewModel>().load(),
+      Get.find<ComfyuiViewModel>().load(),
+    ]);
     Get.find<SessionSocket>().connectWebSocket();
     Get.find<MapViewModel>().navigationBarCurrentIndex.value = MapViewModel.mapIndex;
     Get.offAllNamed('/map');
@@ -54,14 +59,16 @@ class LoginViewModel extends GetxController {
   }
 
   /// 로그인 화면으로 돌아간다. 다른 계정으로 로그인해도 이전 계정의 내용이 보이지 않게 모두 비운다.
-  void leaveApp() {
+  /// 탈퇴했으면 [withdrawn]을 켜서 기기에 저장한 대화와 편집 결과도 지운다.
+  void leaveApp({bool withdrawn = false}) {
     PushNotification.onLeave();
     Get.find<SessionSocket>().disconnectWebSocket();
     Get.find<FolderViewModel>().clear();
     Get.find<GoogleMapViewModel>().clear();
     Get.find<CalendarViewModel>().clear();
-    Get.find<ComfyuiViewModel>().reset();
-    Get.find<UploadViewModel>().removeSelectedPhoto();
+    Get.find<ChatbotViewModel>().clear(deleteSaved: withdrawn);
+    Get.find<ComfyuiViewModel>().clear(deleteSaved: withdrawn);
+    Get.find<UploadViewModel>().clear();
     PhotoStoreApi().clearCache();
     Get.offAllNamed('/login');
   }

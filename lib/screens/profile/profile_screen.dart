@@ -223,7 +223,9 @@ class _AccountSettings extends StatelessWidget {
           title: const Text("계정 삭제"),
           iconColor: PictoColors.error,
           textColor: PictoColors.error,
-          onTap: () => showWithdrawPopup(onDeleted: loginViewModel.leaveApp),
+          onTap: () => showWithdrawPopup(
+            onDeleted: () => loginViewModel.leaveApp(withdrawn: true),
+          ),
         ),
       ],
     );

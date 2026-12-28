@@ -31,12 +31,21 @@ class _PhotoScreenState extends State<PhotoScreen> {
   final Photo _photo = Get.arguments["photo"];
   late final bool _isMine = _photo.userId == UserManagerApi().ownerId;
 
+  // 밝은 사진 위에서도 버튼이 보이게 뒤에 어두운 색을 깐다.
+  static final _buttonStyle = IconButton.styleFrom(
+    backgroundColor: Colors.black54,
+    foregroundColor: Colors.white,
+    disabledBackgroundColor: Colors.black54,
+    disabledForegroundColor: Colors.white38,
+  );
+
   // 사진을 누르면 가려진 곳까지 볼 수 있도록 버튼과 설명을 숨긴다.
   bool _showsInfo = true;
   bool _deleting = false;
 
   // 사진을 삭제하고 열려 있는 모든 화면에서 뺀다.
   Future<void> _deletePhoto() async {
+    final route = ModalRoute.of(context)!;
     setState(() => _deleting = true);
     try {
       await PhotoStoreApi().deletePhoto(_photo.photoId);
@@ -49,7 +58,11 @@ class _PhotoScreenState extends State<PhotoScreen> {
     Get.find<GoogleMapViewModel>().removePhoto(_photo.photoId);
     Get.find<CalendarViewModel>().removePhoto(_photo.photoId);
     Get.find<ProfileViewModel>().removePhoto(_photo.photoId);
-    if (mounted) Get.back();
+    // 기다리는 동안 이 화면을 나갔거나, 이 화면 위에 오류 창이 떴을 수 있다.
+    if (route.isActive) {
+      Get.until((top) => top == route);
+      Get.back();
+    }
     showMsgPopup("사진을 삭제했습니다.");
   }
 
@@ -78,6 +91,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
               backgroundColor: Colors.transparent,
               foregroundColor: Colors.white,
               systemOverlayStyle: SystemUiOverlayStyle.light,
+              leading: BackButton(style: _buttonStyle),
               flexibleSpace: const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -92,6 +106,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
                 // 다른 사람의 사진은 서버가 폴더에 담거나 삭제하지 못하게 한다.
                 if (_isMine)
                   _PhotoMenu(
+                    style: _buttonStyle,
                     enabled: !_deleting,
                     onSaveToFolder: _selectFolders,
                     onDelete: _confirmDelete,
@@ -130,11 +145,13 @@ class _PhotoScreenState extends State<PhotoScreen> {
 
 class _PhotoMenu extends StatelessWidget {
   const _PhotoMenu({
+    required this.style,
     required this.enabled,
     required this.onSaveToFolder,
     required this.onDelete,
   });
 
+  final ButtonStyle style;
   final bool enabled;
   final VoidCallback onSaveToFolder;
   final VoidCallback onDelete;
@@ -144,6 +161,7 @@ class _PhotoMenu extends StatelessWidget {
     final textStyle = Theme.of(context).textTheme.bodyMedium;
     return PopupMenuButton<void>(
       tooltip: "메뉴",
+      style: style,
       enabled: enabled,
       icon: const Icon(Icons.more_vert),
       itemBuilder: (context) => [

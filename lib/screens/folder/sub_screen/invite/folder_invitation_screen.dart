@@ -34,13 +34,12 @@ class _FolderInvitationScreenState extends State<FolderInvitationScreen> {
         onRefresh: _viewModel.getInvitation,
         child: Obx(() {
           final invitations = _viewModel.invitations.toList();
-          final loadError = _viewModel.loadError.value;
           final Widget? notice;
-          if (loadError != null) {
+          if (_viewModel.isLoadFailed.value) {
             notice = EmptyView(
               icon: Icons.cloud_off_outlined,
               title: "초대를 불러오지 못했어요",
-              message: loadError,
+              message: "네트워크 연결을 확인하고 다시 시도해주세요.",
               action: OutlinedButton(
                 onPressed: _viewModel.getInvitation,
                 child: const Text("다시 시도"),

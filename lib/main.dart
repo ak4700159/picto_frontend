@@ -55,7 +55,7 @@ Future<void> _initHive() async {
 // 로그인한 지 오래되어 다시 로그인해야 할 때
 void _onSessionExpired() {
   Get.find<LoginViewModel>().leaveApp();
-  showErrorPopup("로그인이 만료되었습니다. 다시 로그인해주세요.");
+  showErrorPopup(sessionExpiredMsg);
 }
 
 class Picto extends StatelessWidget {

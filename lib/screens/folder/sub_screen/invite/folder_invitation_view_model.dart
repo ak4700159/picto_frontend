@@ -17,9 +17,7 @@ class FolderInvitationViewModel extends GetxController {
 
   final RxList<Invitation> invitations = <Invitation>[].obs;
   final RxBool isLoading = false.obs;
-
-  // 초대를 받아 오지 못한 이유
-  final RxnString loadError = RxnString();
+  final RxBool isLoadFailed = false.obs;
 
   // 서버에 답을 보내고 있는 초대의 식별번호 -> 수락하는지
   final RxMap<int, bool> answering = <int, bool>{}.obs;
@@ -27,7 +25,7 @@ class FolderInvitationViewModel extends GetxController {
   // 최근에 받은 초대부터 보여준다.
   Future<void> getInvitation() async {
     isLoading.value = true;
-    loadError.value = null;
+    isLoadFailed.value = false;
     try {
       final notices = await FolderManagerApi().getFolderInvitations()
         ..sort((a, b) => b.createDatetime.compareTo(a.createDatetime));
@@ -40,8 +38,8 @@ class FolderInvitationViewModel extends GetxController {
       invitations.assignAll([
         for (final notice in notices) (notice: notice, sender: senders[notice.senderId]),
       ]);
-    } on DioException catch (e) {
-      loadError.value = errorMessage(e, "잠시 후 다시 시도해주세요.");
+    } on DioException {
+      isLoadFailed.value = true;
     } finally {
       isLoading.value = false;
     }
@@ -80,6 +78,9 @@ class FolderInvitationViewModel extends GetxController {
 
   // ---------- 초대 보내기 ----------
 
+  // 초대 화면을 연 횟수. 앞에서 연 화면이 찾던 사용자를 가려낸다.
+  int _opened = 0;
+
   // 초대를 보낼 사용자
   final RxList<User> selectedUsers = <User>[].obs;
 
@@ -88,14 +89,26 @@ class FolderInvitationViewModel extends GetxController {
   final RxBool isSearching = false.obs;
   final RxBool isSending = false.obs;
 
+  // 초대 화면을 열 때마다 이전 내용을 비운다.
+  void startInviting() {
+    _opened++;
+    selectedUsers.clear();
+    emailError.value = null;
+    isSearching.value = false;
+  }
+
   // 이메일로 찾은 사용자를 초대할 사람에 더한다. 더하지 못하면 이유를 남기고 false를 돌려준다.
   Future<bool> addUser({required String email, required int folderId}) async {
     if (isSearching.value) return false;
     emailError.value = emailValidator(email);
     if (emailError.value != null) return false;
     isSearching.value = true;
+    // 찾는 사이에 초대 화면을 나갔다가 다시 열었으면 버린다.
+    final opened = _opened;
+    bool isCurrent() => _opened == opened;
     try {
       final user = await UserManagerApi().getUserByEmail(email: email);
+      if (!isCurrent()) return false;
       final folder = Get.find<FolderViewModel>().folders[folderId];
       if (user.userId == UserManagerApi().ownerId) {
         emailError.value = "내 이메일은 추가할 수 없습니다.";
@@ -107,9 +120,9 @@ class FolderInvitationViewModel extends GetxController {
         selectedUsers.add(user);
       }
     } on DioException catch (e) {
-      emailError.value = errorMessage(e, "사용자를 찾지 못했습니다.");
+      if (isCurrent()) emailError.value = errorMessage(e, "사용자를 찾지 못했습니다.");
     } finally {
-      isSearching.value = false;
+      if (isCurrent()) isSearching.value = false;
     }
     return emailError.value == null;
   }

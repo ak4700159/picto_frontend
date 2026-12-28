@@ -45,6 +45,12 @@ class _UploadLocationPickerState extends State<UploadLocationPicker> {
     super.dispose();
   }
 
+  void _retry() {
+    setState(() {
+      _loading = _uploadViewModel.loadFrames();
+    });
+  }
+
   void _confirmRemove(Photo frame) {
     showConfirmDialog(
       title: "저장한 위치를 삭제할까요?",
@@ -108,10 +114,7 @@ class _UploadLocationPickerState extends State<UploadLocationPicker> {
               return const _LocationNote("저장한 위치를 불러오고 있어요.");
             }
             if (snapshot.hasError) {
-              return _LocationNote(
-                "저장한 위치를 불러오지 못했어요.",
-                onRetry: () => setState(() => _loading = _uploadViewModel.loadFrames()),
-              );
+              return _LocationNote("저장한 위치를 불러오지 못했어요.", onRetry: _retry);
             }
             return Obx(
               () => _LocationNote(

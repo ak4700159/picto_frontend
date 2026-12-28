@@ -98,7 +98,9 @@ class _PlacePhotosState extends State<_PlacePhotos> {
                     icon: Icons.wifi_off,
                     title: "근처 사진을 불러오지 못했어요",
                     action: OutlinedButton(
-                      onPressed: () => setState(() => _nearby = _findNearby()),
+                      onPressed: () => setState(() {
+                        _nearby = _findNearby();
+                      }),
                       child: const Text("다시 시도"),
                     ),
                   ),

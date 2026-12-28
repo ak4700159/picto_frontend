@@ -9,6 +9,8 @@ import 'package:picto_frontend/widgets/picto_text_logo.dart';
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key});
 
+  static const double _height = 52;
+
   @override
   Widget build(BuildContext context) {
     final viewModel = Get.find<SelectionBarViewModel>();
@@ -23,45 +25,44 @@ class SelectionBar extends StatelessWidget {
           elevation: 4,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
-          child: Padding(
+          child: Container(
+            height: _height,
             padding: const EdgeInsets.only(left: 20, right: 8),
             child: Row(
               children: [
                 const SizedBox(height: 26, child: FittedBox(child: PictoTextLogo())),
                 const SizedBox(width: 8),
-                // 글자를 크게 키우면 버튼을 옆으로 밀어서 본다.
+                // 글자를 크게 키워도 버튼이 가려지지 않게, 자리가 모자라면 셋을 함께 줄인다.
                 Expanded(
-                  child: Align(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    heightFactor: 1,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: Obx(
-                        () => Row(
-                          children: [
-                            _FilterMenu(
-                              tooltip: "정렬",
-                              items: SelectionBarViewModel.sorts,
-                              selected: viewModel.sort.value,
-                              onSelected: viewModel.changeSort,
+                    child: Obx(
+                      () => Row(
+                        children: [
+                          _FilterMenu(
+                            tooltip: "정렬",
+                            items: SelectionBarViewModel.sorts,
+                            selected: viewModel.sort.value,
+                            enabled: !viewModel.isSaving.value,
+                            onSelected: viewModel.changeSort,
+                          ),
+                          _FilterMenu(
+                            tooltip: "기간",
+                            items: SelectionBarViewModel.periods,
+                            selected: viewModel.period.value,
+                            enabled: !viewModel.isSaving.value,
+                            onSelected: viewModel.changePeriod,
+                          ),
+                          Tooltip(
+                            message: "태그 고르기",
+                            child: InkWell(
+                              onTap: () => Get.toNamed('/tag'),
+                              borderRadius: PictoRadius.large,
+                              child: _FilterLabel("태그 ${savedTags.length}"),
                             ),
-                            _FilterMenu(
-                              tooltip: "기간",
-                              items: SelectionBarViewModel.periods,
-                              selected: viewModel.period.value,
-                              onSelected: viewModel.changePeriod,
-                            ),
-                            Tooltip(
-                              message: "태그 고르기",
-                              child: InkWell(
-                                onTap: () => Get.toNamed('/tag'),
-                                borderRadius: PictoRadius.large,
-                                child: _FilterLabel("태그 ${savedTags.length}"),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -80,12 +81,14 @@ class _FilterMenu extends StatelessWidget {
     required this.tooltip,
     required this.items,
     required this.selected,
+    required this.enabled,
     required this.onSelected,
   });
 
   final String tooltip;
   final List<String> items;
   final String selected;
+  final bool enabled;
   final ValueChanged<String> onSelected;
 
   @override
@@ -95,15 +98,19 @@ class _FilterMenu extends StatelessWidget {
       position: PopupMenuPosition.under,
       offset: const Offset(0, 8),
       borderRadius: PictoRadius.large,
+      enabled: enabled,
       onSelected: onSelected,
       itemBuilder: (context) => [
         for (final item in items)
           PopupMenuItem(
             value: item,
-            child: _FilterMenuItem(label: item, selected: item == selected),
+            child: _FilterMenuItem(
+              label: SelectionBarViewModel.labelOf(item),
+              selected: item == selected,
+            ),
           ),
       ],
-      child: _FilterLabel(selected),
+      child: _FilterLabel(SelectionBarViewModel.labelOf(selected)),
     );
   }
 }
@@ -144,7 +151,7 @@ class _FilterLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(minHeight: SelectionBar._height),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(

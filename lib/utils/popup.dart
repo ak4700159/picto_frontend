@@ -28,9 +28,15 @@ void showMsgPopup(String message) {
     );
 }
 
+/// 로그인이 만료되었을 때 알리는 문구
+const sessionExpiredMsg = "로그인이 만료되었습니다. 다시 로그인해주세요.";
+
 /// 하지 못한 일과 그 이유를 알린다.
 void showErrorPopup(String message) {
+  // 로그인이 만료되면 기다리던 요청도 모두 실패한다. 만료 안내를 그 결과로 덮지 않는다.
+  if (Get.routing.route?.settings.name == sessionExpiredMsg) return;
   _showPictoDialog(
+    name: message,
     icon: Icons.priority_high_rounded,
     color: PictoColors.error,
     tint: PictoColors.errorTint,
@@ -70,6 +76,7 @@ void showConfirmDialog({
 }
 
 void _showPictoDialog({
+  String? name,
   required IconData icon,
   required Color color,
   required Color tint,
@@ -77,7 +84,7 @@ void _showPictoDialog({
   String? message,
   required List<Widget> actions,
 }) {
-  Get.dialog(Builder(builder: (context) {
+  Get.dialog(name: name, Builder(builder: (context) {
     final textTheme = Theme.of(context).textTheme;
     return _DialogFrame(children: [
       CircleAvatar(
@@ -116,9 +123,10 @@ void showPasswordResetMailPopup() {
           keyboardType: TextInputType.emailAddress,
         ),
       ],
-      submitText: "메일 보내기",
+      submitText: "보내기",
       onSubmit: (values) => UserManagerApi().sendPasswordReset(values[0]),
-      successMsg: "비밀번호를 다시 정할 수 있는 링크를 이메일로 보냈습니다.",
+      // 서버는 가입한 이메일인지 알려 주지 않는다.
+      successMsg: "가입한 이메일이면 비밀번호 재설정 메일이 도착합니다. 메일함을 확인해주세요.",
       failureMsg: "메일을 보내지 못했습니다.",
     ),
   );

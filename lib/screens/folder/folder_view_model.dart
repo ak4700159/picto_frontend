@@ -97,9 +97,12 @@ class FolderViewModel extends GetxController {
 
   /// 폴더 목록과 내용을 서버와 맞춘다. 목록을 받지 못하면 DioException을 던지고 이전 목록을 그대로 둔다.
   Future<void> resetFolder() async {
+    final ownerId = UserManagerApi().ownerId;
     final latest = {
       for (final folder in await FolderManagerApi().getFolders()) folder.folderId: folder,
     };
+    // 받는 사이에 로그아웃했으면 버린다.
+    if (UserManagerApi().ownerId != ownerId) return;
     folders.removeWhere((folderId, _) => !latest.containsKey(folderId));
     latest.forEach((folderId, folder) => folders.putIfAbsent(folderId, () => folder));
     await Future.wait(folders.values.map((folder) => folder.update()));
@@ -108,9 +111,8 @@ class FolderViewModel extends GetxController {
 
   // 다른 계정으로 로그인할 때 이전 계정의 폴더를 모두 비운다.
   void clear() {
-    disconnectChat();
+    leaveFolder();
     _clearMessages();
-    currentFolder.value = null;
     currentPhotos.clear();
     folders.clear();
   }
@@ -126,10 +128,6 @@ class FolderViewModel extends GetxController {
   // 폴더 삭제. 다른 사람이 만든 폴더라면 나간다.
   Future<void> removeFolder(Folder folder) async {
     await FolderManagerApi().removeFolder(folderId: folder.folderId);
-    if (currentFolder.value == folder) {
-      disconnectChat();
-      currentFolder.value = null;
-    }
     folders.remove(folder.folderId);
   }
 
@@ -153,7 +151,7 @@ class FolderViewModel extends GetxController {
     _connectChat(folder);
 
     final complete = await folder.update();
-    // 불러오는 사이에 다른 폴더로 옮겼으면 그만둔다.
+    // 불러오는 사이에 나갔거나 다른 폴더로 옮겼으면 그만둔다.
     if (currentFolder.value != folder) return;
     _showPhotos(folder, complete: complete);
     isLoading.value = false;
@@ -161,6 +159,12 @@ class FolderViewModel extends GetxController {
     if (!complete && !isPhotoFailed.value) {
       showErrorPopup("폴더 내용을 모두 불러오지 못했습니다. 아래로 당겨서 다시 시도해주세요.");
     }
+  }
+
+  // 폴더 화면에서 나간다.
+  void leaveFolder() {
+    disconnectChat();
+    currentFolder.value = null;
   }
 
   // 최근에 올린 사진부터 보여준다.
@@ -358,8 +362,12 @@ class FolderViewModel extends GetxController {
   }
 
   // 모든 폴더의 사진을 캘린더에 보여줄 형태로 바꾼다. 여러 폴더에 있는 사진은 하나로 합친다.
+  // 받아 둔 사진도 없으면 오류를 던진다.
   Future<List<CalendarEvent>> convertCalendarEvent() async {
-    await Future.wait(folders.values.map((folder) => folder.update()));
+    final results = await Future.wait(folders.values.map((folder) => folder.update()));
+    if (results.contains(false) && folders.values.every((folder) => folder.photos.isEmpty)) {
+      throw Exception("폴더의 사진을 불러오지 못했습니다.");
+    }
     final events = <int, CalendarEvent>{};
     for (final folder in folders.values) {
       for (final photo in folder.photos) {

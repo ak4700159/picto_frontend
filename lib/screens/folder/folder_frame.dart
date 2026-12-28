@@ -5,7 +5,6 @@ import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_chat_screen.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/chat_photo/folder_photo_screen.dart';
-import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/theme.dart';
@@ -36,7 +35,7 @@ class _FolderFrameState extends State<FolderFrame> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) Get.find<FolderViewModel>().disconnectChat();
+        if (didPop) Get.find<FolderViewModel>().leaveFolder();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -104,7 +103,10 @@ class _FolderMenu extends StatelessWidget {
       itemBuilder: (context) => [
         if (!folder.isDefault)
           PopupMenuItem(
-            onTap: _invite,
+            onTap: () => Get.toNamed(
+              '/folder/invite/send',
+              arguments: {"folderId": folder.folderId},
+            ),
             child: const _MenuLabel(icon: Icons.person_add_alt, text: "친구 초대"),
           ),
         PopupMenuItem(
@@ -132,17 +134,19 @@ class _FolderMenu extends StatelessWidget {
     );
   }
 
-  void _invite() {
-    Get.find<FolderInvitationViewModel>().selectedUsers.clear();
-    Get.toNamed('/folder/invite/send', arguments: {"folderId": folder.folderId});
-  }
-
   Future<void> _remove(bool isMine) async {
+    final viewModel = Get.find<FolderViewModel>();
     try {
-      await Get.find<FolderViewModel>().removeFolder(folder);
-      Get.back(); // 폴더 화면에서 나가기
+      await viewModel.removeFolder(folder);
+      // 지우는 동안 연 화면까지 닫는다. 이 폴더에서 이미 나갔으면 다른 화면을 닫지 않는다.
+      if (viewModel.currentFolder.value == folder) {
+        Get.until((route) => route.settings.name == '/folder');
+        Get.back();
+      }
       showMsgPopup(isMine ? "폴더를 삭제했습니다." : "폴더에서 나갔습니다.");
     } on DioException catch (e) {
+      // 두 번 눌러 이미 지운 폴더의 실패는 알리지 않는다.
+      if (!viewModel.folders.containsKey(folder.folderId)) return;
       showErrorPopup(errorMessage(e, isMine ? "폴더를 삭제하지 못했습니다." : "폴더에서 나가지 못했습니다."));
     }
   }

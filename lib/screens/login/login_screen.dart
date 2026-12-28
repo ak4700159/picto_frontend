@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             minimumSize: const Size(48, 48),
                           ),
                           onPressed: showPasswordResetMailPopup,
-                          child: const Text("비밀번호 찾기"),
+                          child: const Text("비밀번호 재설정"),
                         ),
                       ),
                       const SizedBox(height: 20),

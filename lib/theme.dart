@@ -14,7 +14,7 @@ abstract final class PictoColors {
   /// 설명, 날짜처럼 덜 중요한 글자
   static const subInk = Color(0xff6f6a7d);
 
-  /// 고르지 않은 아이콘, 입력칸의 안내 문구
+  /// 고르지 않은 아이콘. 글자에 쓰기에는 너무 연하다.
   static const faint = Color(0xffa8a3b5);
 
   /// 구분선과 테두리
@@ -113,7 +113,7 @@ abstract final class PictoThemeData {
         filled: true,
         fillColor: PictoColors.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        hintStyle: _textTheme.bodyMedium?.copyWith(color: PictoColors.faint),
+        hintStyle: _textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
         labelStyle: _textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
         floatingLabelStyle: _textTheme.bodyMedium?.copyWith(color: PictoColors.primary),
         errorStyle: _textTheme.bodySmall?.copyWith(color: PictoColors.error),

@@ -65,7 +65,7 @@ class EditTab extends StatelessWidget {
                     title: "사진 고르기",
                     message: "$duration쯤 걸려요.",
                     onPick: () => viewModel.pickPhoto(type),
-                    onClear: () => viewModel.clear(type),
+                    onClear: () => viewModel.clearJob(type),
                     photo: job == null ? null : EditedPhoto(job.original, maxSize: photoWidth),
                   ),
                 if (type == ComfyuiPhotoType.removing && result == null) ...[
@@ -138,6 +138,7 @@ class _TargetField extends StatelessWidget {
       decoration: const InputDecoration(
         labelText: "지울 대상",
         helperText: "예: 고양이, 사람 (여러 개면 쉼표로 나눠 적어요)",
+        helperMaxLines: 2,
       ),
     );
   }

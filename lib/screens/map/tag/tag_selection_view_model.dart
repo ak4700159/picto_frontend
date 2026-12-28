@@ -56,7 +56,8 @@ class TagSelectionViewModel extends GetxController {
       isSaving.value = false;
     }
     savedTags.assignAll(tags);
-    Get.back();
+    // 저장하는 동안 알림을 눌러 다른 화면을 열었을 수 있다.
+    if (Get.currentRoute == '/tag') Get.back();
     await Get.find<GoogleMapViewModel>().applyFilter();
   }
 }

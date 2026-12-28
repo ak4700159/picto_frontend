@@ -1,9 +1,11 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/models/chatbot_room.dart';
 import 'package:picto_frontend/models/photo_data.dart';
+import 'package:picto_frontend/screens/login/account_box.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/api_client.dart';
@@ -44,13 +46,23 @@ class ChatbotViewModel extends GetxController {
   // 방 목록에서 지울 방을 고르는 중
   final isDelete = false.obs;
 
-  late final Box _box;
+  // 로그인한 계정의 대화를 저장하는 상자
+  Box? _box;
 
-  @override
-  void onInit() async {
-    super.onInit();
-    _box = await Hive.openBox('chatbot');
-    chatbotRooms.value = _box.values.whereType<ChatbotRoom>().toList();
+  /// 로그인한 계정의 대화를 불러온다.
+  Future<void> load() async {
+    final box = _box = await openAccountBox('chatbot');
+    chatbotRooms.value = box.values.whereType<ChatbotRoom>().toList();
+  }
+
+  /// 로그아웃할 때 모두 비운다. [deleteSaved]를 켜면 기기에 저장한 대화도 지운다.
+  void clear({bool deleteSaved = false}) {
+    deleteSaved ? _box?.deleteFromDisk() : _box?.close();
+    _box = null;
+    chatbotRooms.clear();
+    waitingRoom.value = null;
+    isDelete.value = false;
+    _changeRoom(null);
   }
 
   @override
@@ -58,7 +70,7 @@ class ChatbotViewModel extends GetxController {
     textEditorController.dispose();
     chatScrollController.dispose();
     super.onClose();
-    _box.close();
+    _box?.close();
   }
 
   // 새 방은 첫 질문을 보낼 때 목록에 남긴다.
@@ -67,18 +79,20 @@ class ChatbotViewModel extends GetxController {
   }
 
   void openRoom(ChatbotRoom room) {
-    if (currentRoom.value != room) {
-      textEditorController.clear();
-      attachments.clear();
-      failure.value = null;
-      currentRoom.value = room;
-    }
+    if (currentRoom.value != room) _changeRoom(room);
     Get.toNamed('/chatbot');
+  }
+
+  void _changeRoom(ChatbotRoom? room) {
+    textEditorController.clear();
+    attachments.clear();
+    failure.value = null;
+    currentRoom.value = room;
   }
 
   void removeRoom(ChatbotRoom room) {
     chatbotRooms.remove(room);
-    _box.delete(room.createdDatetime.toString());
+    _box?.delete(room.createdDatetime.toString());
     if (chatbotRooms.isEmpty) isDelete.value = false;
   }
 
@@ -132,18 +146,30 @@ class ChatbotViewModel extends GetxController {
     } catch (e) {
       // 기다리는 동안 다른 방을 열었다면 그 방에 이유를 보여주지 않는다.
       if (currentRoom.value == room) {
-        failure.value = errorMessage(e, "픽토리에 잠시 문제가 생겼습니다.");
+        failure.value = _failureText(e);
       }
     } finally {
-      waitingRoom.value = null;
+      // 기다리는 동안 로그아웃하고 다른 계정으로 물어봤을 수 있다.
+      if (waitingRoom.value == room) waitingRoom.value = null;
       _saveRoom(room);
     }
+  }
+
+  // 대화 화면에 보여줄 이유. 서버가 알려 준 이유가 있으면 그대로 보여준다.
+  static String _failureText(Object error) {
+    return switch (error is DioException ? error.type : null) {
+      DioExceptionType.connectionError ||
+      DioExceptionType.connectionTimeout =>
+        "네트워크 연결을 확인하고 다시 시도해주세요.",
+      DioExceptionType.receiveTimeout => "답이 늦어지고 있어요. 잠시 후 다시 시도해주세요.",
+      _ => errorMessage(error, "픽토리에 잠시 문제가 생겼어요."),
+    };
   }
 
   void _saveRoom(ChatbotRoom room) {
     // 답을 기다리는 동안 지운 방을 되살리지 않는다.
     if (!chatbotRooms.contains(room)) return;
-    _box.put(room.createdDatetime.toString(), room);
+    _box?.put(room.createdDatetime.toString(), room);
     chatbotRooms.refresh();
     if (currentRoom.value == room) currentRoom.refresh();
   }
@@ -162,9 +188,9 @@ class ChatbotViewModel extends GetxController {
     };
   }
 
-  // 사진첩에서 골라 입력칸에 붙인다. [prompt]를 주면 입력칸에 질문도 적어 둔다.
-  Future<void> attachPhotos({String? prompt}) async {
-    final rest = maxPhotos - attachments.length;
+  // 사진첩에서 골라 [count]장까지 입력칸에 붙인다. [prompt]를 주면 다 채웠을 때 질문도 적어 둔다.
+  Future<void> attachPhotos({String? prompt, int count = maxPhotos}) async {
+    final rest = count - attachments.length;
     if (rest <= 0) return;
     try {
       final files = await pickPhotos(rest);
@@ -173,7 +199,7 @@ class ChatbotViewModel extends GetxController {
         // 여러 장을 고를 때 장수 제한을 지키지 않는 기기가 있다.
         files.take(rest).map((file) async => PhotoData(data: await file.readAsBytes())),
       ));
-      if (prompt != null) textEditorController.text = prompt;
+      if (prompt != null && attachments.length == count) textEditorController.text = prompt;
     } catch (e) {
       showErrorPopup("사진을 불러오지 못했습니다.");
     }

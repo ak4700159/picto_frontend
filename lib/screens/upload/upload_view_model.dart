@@ -10,11 +10,10 @@ import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/pre_processor_service/processor_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
+import 'package:picto_frontend/utils/picker.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
 class UploadViewModel extends GetxController {
-  final ImagePicker _picker = ImagePicker();
-
   // 갤러리에서 고른 사진
   final Rxn<XFile> selectedImage = Rxn();
 
@@ -29,8 +28,8 @@ class UploadViewModel extends GetxController {
   final Rxn<Photo> selectedFrame = Rxn();
 
   Future<void> pickSingleImage() async {
-    final image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) selectedImage.value = image;
+    final images = await pickPhotos(1, original: true);
+    if (images.isNotEmpty) selectedImage.value = images.first;
   }
 
   // 고른 사진을 검사 서버로 보내 저장한다.
@@ -46,11 +45,14 @@ class UploadViewModel extends GetxController {
       return;
     }
 
+    final ownerId = UserManagerApi().ownerId!;
+    // 올리는 사이에 로그아웃했으면 다음 화면과 다음 계정에 결과를 알리지 않는다.
+    bool isCurrent() => UserManagerApi().ownerId == ownerId;
     isLoading.value = true;
     try {
       await PreProcessorApi().uploadPhoto(
         UploadRequest(
-          userId: UserManagerApi().ownerId!,
+          userId: ownerId,
           lat: position.latitude,
           lng: position.longitude,
           frameActive: false,
@@ -58,13 +60,14 @@ class UploadViewModel extends GetxController {
         ),
         filePath: image.path,
       );
+      if (!isCurrent()) return;
       removeSelectedPhoto();
       showMsgPopup("사진을 올렸습니다.");
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "사진을 올리지 못했습니다."));
+      if (isCurrent()) showErrorPopup(errorMessage(e, "사진을 올리지 못했습니다."));
       return;
     } finally {
-      isLoading.value = false;
+      if (isCurrent()) isLoading.value = false;
     }
 
     // 액자에 사진을 채웠으니 빈 액자는 지운다.
@@ -87,11 +90,20 @@ class UploadViewModel extends GetxController {
     isShared.value = false;
   }
 
+  // 로그아웃할 때 모두 비운다.
+  void clear() {
+    removeSelectedPhoto();
+    frames.clear();
+    isLoading.value = false;
+  }
+
   Future<void> loadFrames() async {
     // 다른 계정으로 로그인했을 수 있으므로 새로 받을 때까지 보여주지 않는다.
     frames.clear();
+    final ownerId = UserManagerApi().ownerId;
     try {
-      frames.value = await PhotoStoreApi().getFrames();
+      final latest = await PhotoStoreApi().getFrames();
+      if (UserManagerApi().ownerId == ownerId) frames.value = latest;
     } finally {
       if (!frames.contains(selectedFrame.value)) selectedFrame.value = null;
     }

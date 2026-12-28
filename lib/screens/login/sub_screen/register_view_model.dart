@@ -32,23 +32,25 @@ class RegisterViewModel extends GetxController {
   }
 
   Future<void> checkEmail() async {
-    await _request(emailCheckLoading, "이메일을 확인하지 못했습니다.", () async {
-      await UserManagerApi().checkEmail(email);
-      isEmailAvailable.value = true;
+    await _request(emailCheckLoading, "이메일을 확인하지 못했습니다.", (requested) async {
+      await UserManagerApi().checkEmail(requested);
+      if (email == requested) isEmailAvailable.value = true;
     });
   }
 
   Future<void> sendEmailCode() async {
-    await _request(emailCodeSendLoading, "인증코드를 보내지 못했습니다.", () async {
-      await UserManagerApi().sendEmailCode(email);
+    await _request(emailCodeSendLoading, "인증코드를 보내지 못했습니다.", (requested) async {
+      await UserManagerApi().sendEmailCode(requested);
+      if (email != requested) return;
       isEmailCodeSend.value = true;
       showMsgPopup("인증코드를 메일로 보냈습니다.");
     });
   }
 
   Future<void> verifyEmailCode(String code) async {
-    await _request(emailCodeVerifyLoading, "인증코드를 확인하지 못했습니다.", () async {
-      final failure = await UserManagerApi().verifyEmailCode(email: email, code: code);
+    await _request(emailCodeVerifyLoading, "인증코드를 확인하지 못했습니다.", (requested) async {
+      final failure = await UserManagerApi().verifyEmailCode(email: requested, code: code);
+      if (email != requested) return;
       if (failure != null) {
         showErrorPopup(failure);
         return;
@@ -67,10 +69,10 @@ class RegisterViewModel extends GetxController {
       showErrorPopup(isEmailAvailable.value ? "이메일 인증을 먼저 완료해주세요." : "이메일 중복 확인을 먼저 해주세요.");
       return;
     }
-    await _request(registerLoading, "회원가입하지 못했습니다.", () async {
+    await _request(registerLoading, "회원가입하지 못했습니다.", (requested) async {
       final position = Get.find<GoogleMapViewModel>().positionOrDefault;
       await UserManagerApi().signup(
-        email: email,
+        email: requested,
         code: _code,
         password: password,
         name: name,
@@ -78,20 +80,27 @@ class RegisterViewModel extends GetxController {
         lat: position.latitude,
         lng: position.longitude,
       );
+      if (email != requested) return;
       reset();
       Get.offAllNamed('/login');
       showMsgPopup("회원가입했습니다. 로그인해주세요.");
     });
   }
 
-  // 서버에 요청하고, 실패하면 이유를 알린다.
-  Future<void> _request(RxBool loading, String failureMsg, Future<void> Function() request) async {
+  // 서버에 요청하고, 실패하면 이유를 알린다. [request]에는 요청할 때의 이메일을 넘긴다.
+  // 기다리는 동안 가입을 그만두면 email이 비워지므로, 이메일이 달라졌으면 늦게 온 결과를 버린다.
+  Future<void> _request(
+    RxBool loading,
+    String failureMsg,
+    Future<void> Function(String email) request,
+  ) async {
     if (loading.value) return;
     loading.value = true;
+    final requested = email;
     try {
-      await request();
+      await request(requested);
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, failureMsg));
+      if (email == requested) showErrorPopup(errorMessage(e, failureMsg));
     } finally {
       loading.value = false;
     }

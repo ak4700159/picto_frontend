@@ -21,6 +21,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
   final _viewModel = Get.find<CalendarViewModel>();
   late Future<void> _loading = _viewModel.loadEvents();
 
+  void _retry() {
+    setState(() {
+      _loading = _viewModel.loadEvents();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -33,21 +39,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
           FutureBuilder(
             future: _loading,
             builder: (context, snapshot) {
+              // 다시 시도하는 동안에는 snapshot에 지난 오류가 남아 있다.
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  _viewModel.eventsByDay.isEmpty) {
+                return const SliverToBoxAdapter(child: LoadingView());
+              }
               if (snapshot.hasError) {
                 return SliverToBoxAdapter(
                   child: EmptyView(
                     icon: Icons.cloud_off_outlined,
                     title: "사진을 불러오지 못했어요",
-                    action: OutlinedButton(
-                      onPressed: () => setState(() => _loading = _viewModel.loadEvents()),
-                      child: const Text("다시 시도"),
-                    ),
+                    message: "네트워크 연결을 확인하고 다시 시도해주세요.",
+                    action: OutlinedButton(onPressed: _retry, child: const Text("다시 시도")),
                   ),
                 );
-              }
-              if (snapshot.connectionState == ConnectionState.waiting &&
-                  _viewModel.eventsByDay.isEmpty) {
-                return const SliverToBoxAdapter(child: LoadingView());
               }
               return const _SelectedPhotos();
             },
