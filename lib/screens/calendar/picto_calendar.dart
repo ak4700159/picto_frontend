@@ -1,217 +1,164 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/screens/calendar/calendar_event.dart';
+import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-import 'calendar_view_model.dart';
-
-class PictoCalendar extends StatefulWidget {
+/// 사진이 있는 날에 그날의 사진을 보여주는 월 달력
+class PictoCalendar extends StatelessWidget {
   const PictoCalendar({super.key});
 
   @override
-  State<PictoCalendar> createState() => _PictoCalendarState();
+  Widget build(BuildContext context) {
+    final viewModel = Get.find<CalendarViewModel>();
+    final textTheme = Theme.of(context).textTheme;
+    // 칸의 크기가 정해져 있어, 글자를 크게 해도 날짜와 개수가 겹치지 않을 만큼만 키운다.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Obx(() {
+        // 달력은 칸을 나중에 그리므로, 바뀔 때 다시 그리려면 여기에서 미리 읽어야 한다.
+        final events = viewModel.eventsByDay;
+        final selectedDay = viewModel.selectedDay.value;
+        final rangeStart = viewModel.rangeStart.value;
+        final rangeEnd = viewModel.rangeEnd.value;
+        return TableCalendar<CalendarEvent>(
+          locale: 'ko_KR',
+          firstDay: CalendarViewModel.firstDay,
+          lastDay: CalendarViewModel.lastDay,
+          focusedDay: viewModel.focusedDay.value,
+          // 위아래로 끌면 달력과 아래 목록이 함께 스크롤된다.
+          availableGestures: AvailableGestures.horizontalSwipe,
+          rowHeight: 56,
+          daysOfWeekHeight: 32,
+          headerStyle: HeaderStyle(
+            titleCentered: true,
+            formatButtonVisible: false,
+            titleTextStyle: textTheme.titleMedium!,
+            leftChevronIcon: const Icon(Icons.chevron_left, semanticLabel: "이전 달"),
+            rightChevronIcon: const Icon(Icons.chevron_right, semanticLabel: "다음 달"),
+          ),
+          calendarStyle: const CalendarStyle(
+            outsideDaysVisible: false,
+            cellMargin: EdgeInsets.all(6),
+            rangeHighlightColor: PictoColors.primaryTint,
+            tablePadding: EdgeInsets.symmetric(horizontal: 12),
+          ),
+          selectedDayPredicate: (day) => isSameDay(selectedDay, day),
+          rangeStartDay: rangeStart,
+          rangeEndDay: rangeEnd,
+          rangeSelectionMode: viewModel.rangeSelectionMode.value,
+          eventLoader: (day) => events[day] ?? [],
+          calendarBuilders: CalendarBuilders(
+            dowBuilder: (context, day) => Center(
+              child: Text(getKoreanWeekday(day.weekday), style: textTheme.bodySmall),
+            ),
+            prioritizedBuilder: (context, day, _) => _DayCell(
+              day: day,
+              photoId: events[day]?.lastOrNull?.photoId,
+              isSelected: isSameDay(day, selectedDay) ||
+                  isSameDay(day, rangeStart) ||
+                  isSameDay(day, rangeEnd),
+            ),
+            markerBuilder: (context, day, events) =>
+                events.length > 1 ? _CountBadge(count: events.length) : const SizedBox.shrink(),
+          ),
+          onDaySelected: viewModel.onDaySelected,
+          onRangeSelected: viewModel.onRangeSelected,
+          onPageChanged: (day) => viewModel.focusedDay.value = day,
+        );
+      }),
+    );
+  }
 }
 
-class _PictoCalendarState extends State<PictoCalendar> {
-  final calendarViewModel = Get.find<CalendarViewModel>();
-  late final Future<void> _loading = calendarViewModel.loadEvents();
+class _DayCell extends StatelessWidget {
+  const _DayCell({required this.day, required this.photoId, required this.isSelected});
+
+  final DateTime day;
+
+  // 그날 마지막으로 올린 사진. 없으면 null
+  final int? photoId;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-        future: _loading,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return SizedBox(
-              width: MediaQuery.sizeOf(context).width,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.2,
-                    height: MediaQuery.sizeOf(context).width * 0.2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20.0),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: PictoColors.primary,
-                          strokeWidth: 1.3,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    "캘린더 로딩 중",
-                    style: TextStyle(
-                      fontWeight: FontWeight.w500,
-                      fontFamily: "NotoSansKR",
-                      fontSize: 14,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  SizedBox(
-                    height: MediaQuery.sizeOf(context).width * 0.2,
-                  )
-                ],
+    final isToday = isSameDay(day, DateTime.now());
+    final hasPhoto = photoId != null;
+    return Center(
+      child: SizedBox.square(
+        dimension: 44,
+        child: Stack(
+          fit: StackFit.expand,
+          alignment: Alignment.center,
+          children: [
+            if (hasPhoto)
+              PhotoThumbnail(
+                photoId: photoId!,
+                size: PhotoSize.avatar,
+                borderRadius: PictoRadius.medium,
               ),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: PictoRadius.medium,
+                color: switch ((hasPhoto, isSelected)) {
+                  // 사진 위의 날짜가 잘 보이도록 어둡게 덮는다.
+                  (true, _) => Colors.black38,
+                  (false, true) => PictoColors.primary,
+                  (false, false) => isToday ? PictoColors.primaryTint : null,
+                },
+                border: hasPhoto && isSelected
+                    ? Border.all(color: PictoColors.primary, width: 3)
+                    : null,
+              ),
+              child: Center(
                 child: Text(
-                  "캘린더를 불러오지 못했습니다.",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    fontFamily: "NotoSansKR",
-                    fontSize: 16,
-                    color: Colors.red,
-                  ),
+                  '${day.day}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: hasPhoto || isSelected
+                            ? Colors.white
+                            : isToday
+                                ? PictoColors.primary
+                                : null,
+                        fontWeight: hasPhoto || isSelected || isToday ? null : FontWeight.w400,
+                      ),
                 ),
               ),
-            );
-          }
-
-          return Obx(() => TableCalendar(
-                locale: 'ko_KR',
-                firstDay: CalendarViewModel.firstDay,
-                focusedDay: calendarViewModel.focusedDay.value,
-                lastDay: CalendarViewModel.lastDay,
-                daysOfWeekHeight: 30,
-                headerStyle: _getCalendarHeaderStyle(),
-                // 선택 마커가 결정되기 전 동일한 마커인지 검증
-                selectedDayPredicate: (day) => isSameDay(calendarViewModel.selectedDay.value, day),
-                rangeStartDay: calendarViewModel.rangeStart.value,
-                rangeEndDay: calendarViewModel.rangeEnd.value,
-                rangeSelectionMode: calendarViewModel.rangeSelectionMode.value,
-                eventLoader: calendarViewModel.getEventsForDay,
-                // 캘린더 스타일
-                calendarStyle: _getCalendarStyle(),
-                // 캘린더 내부 빌더 설정
-                calendarBuilders: _getCalendarBuilders(),
-                onDaySelected: calendarViewModel.onDaySelected,
-                onRangeSelected: calendarViewModel.onRangeSelected,
-              ));
-        });
-  }
-
-  HeaderStyle _getCalendarHeaderStyle() {
-    return HeaderStyle(
-      headerPadding: const EdgeInsets.symmetric(vertical: 2.0),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-        color: Colors.grey.shade100,
-      ),
-      titleCentered: true,
-      titleTextStyle: TextStyle(
-        fontSize: 17,
-        fontFamily: "NotoSansKR",
-        fontWeight: FontWeight.w700,
-        color: PictoColors.primary,
-      ),
-      formatButtonVisible: false,
-    );
-  }
-
-  CalendarStyle _getCalendarStyle() {
-    return CalendarStyle(
-      selectedDecoration: BoxDecoration(
-        color: PictoColors.primary,
-        shape: BoxShape.circle,
-      ),
-      rangeStartDecoration: BoxDecoration(
-        color: PictoColors.primary,
-        shape: BoxShape.circle,
-      ),
-      rangeEndDecoration: BoxDecoration(
-        color: PictoColors.primary,
-        shape: BoxShape.circle,
-      ),
-      rangeHighlightColor: Color.fromRGBO(238, 227, 253, 0.8),
-      tableBorder: TableBorder(
-        horizontalInside: BorderSide(
-          color: Colors.grey.shade200,
-        ),
-        verticalInside: BorderSide(
-          color: Colors.grey.shade200,
-        ),
-      ),
-      cellMargin: const EdgeInsets.all(13.0),
-      markerDecoration: BoxDecoration(color: PictoColors.primary),
-    );
-  }
-
-  CalendarBuilders _getCalendarBuilders() {
-    return CalendarBuilders(
-      markerBuilder: (context, day, events) {
-        Color color = Colors.grey;
-        FontWeight fontWeight = FontWeight.w300;
-        if (events.isNotEmpty) {
-          color = Colors.black;
-          fontWeight = FontWeight.w500;
-        }
-
-        if (events.length > 5) {
-          color = Colors.red;
-          fontWeight = FontWeight.w600;
-        }
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Container(
-              margin: EdgeInsets.all(4),
-              padding: EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.grey, width: 0.5)),
-              child: Text("${events.length}",
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: fontWeight,
-                    fontFamily: "NotoSansKR",
-                    fontSize: 9,
-                  )),
             ),
           ],
-        );
-      },
-      dowBuilder: (context, day) {
-        return Center(
-          child: Text(
-            getKoreanWeekday(day.weekday),
-            style: TextStyle(
-              fontFamily: "NotoSansKR",
-              fontWeight: FontWeight.w500,
-              color: switch (day.weekday) {
-                DateTime.saturday => Colors.blue,
-                DateTime.sunday => Colors.red,
-                _ => null,
-              },
-            ),
-          ),
-        );
-      },
-      defaultBuilder: (context, day, focusedDay) {
-        return Center(
-          child: Text(
-            '${day.day}',
-            style: TextStyle(
-              fontSize: 14,
-              fontFamily: "NotoSansKR",
-              fontWeight: FontWeight.bold,
-              // 사진이 있는 날만 진하게 보여준다.
-              color: calendarViewModel.getEventsForDay(day).isEmpty ? Colors.grey : Colors.black,
-            ),
-          ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+// 그날 올린 사진의 수
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      right: 0,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: PictoRadius.small,
+          border: Border.all(color: PictoColors.line),
+        ),
+        child: Text(
+          '$count',
+          semanticsLabel: "사진 $count장",
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: PictoColors.ink),
+        ),
+      ),
     );
   }
 }
