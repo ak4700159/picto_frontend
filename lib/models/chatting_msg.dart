@@ -1,14 +1,12 @@
-import 'dart:convert';
-
-import 'package:stomp_dart_client/stomp_dart_client.dart';
-
 class ChatMsg {
+  final int chattingId;
   final String accountName;
   final String content;
   final int sendDatetime;
   final int userId;
 
   ChatMsg({
+    required this.chattingId,
     required this.content,
     required this.accountName,
     required this.sendDatetime,
@@ -17,43 +15,18 @@ class ChatMsg {
 
   factory ChatMsg.fromJson(Map<String, dynamic> json) {
     return ChatMsg(
+      chattingId: json['chattingId'],
       userId: json['userId'],
-      sendDatetime:
-          json['sendDatetime'] < 10000000000 ? json['sendDatetime'] * 1000 : json['sendDatetime'],
+      sendDatetime: json['sendDatetime'],
       accountName: json['accountName'],
       content: json['content'],
     );
   }
 
-  factory ChatMsg.fromFrame(StompFrame frame) {
-    final data = jsonDecode(frame.body!);
-    return ChatMsg(
-      userId: data["userId"],
-      sendDatetime:
-          data['sendDatetime'] < 10000000000 ? data['sendDatetime'] * 1000 : data['sendDatetime'],
-      accountName: data['accountName'],
-      content: data['content'],
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      "senderId": userId,
-      "sendDatetime": sendDatetime,
-      "accountName": accountName,
-      "content": content,
-    };
-  }
-
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ChatMsg &&
-          runtimeType == other.runtimeType &&
-          userId == other.userId &&
-          sendDatetime == other.sendDatetime &&
-          content == other.content);
+      identical(this, other) || (other is ChatMsg && chattingId == other.chattingId);
 
   @override
-  int get hashCode => "$userId/$sendDatetime/$content".hashCode;
+  int get hashCode => chattingId.hashCode;
 }

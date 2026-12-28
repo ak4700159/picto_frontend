@@ -6,12 +6,10 @@ import 'package:picto_frontend/screens/bot/chatbot_bubble.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 
 import '../../config/app_config.dart';
-import '../profile/profile_view_model.dart';
 
 class ChatbotScreen extends StatelessWidget {
   ChatbotScreen({super.key});
 
-  final profileViewModel = Get.find<ProfileViewModel>();
   final chatbotViewModel = Get.find<ChatbotViewModel>();
 
   @override
@@ -33,9 +31,6 @@ class ChatbotScreen extends StatelessWidget {
               color: AppConfig.mainColor,
             ),
           ),
-          actions: [
-
-          ],
           automaticallyImplyLeading: false,
           centerTitle: true,
         ),
@@ -60,7 +55,10 @@ class ChatbotScreen extends StatelessWidget {
                   children: chatbotViewModel.currentMessages.map((m) {
                     ChatbotMsg? pre = save;
                     save = m;
-                    return ChatbotBubble(msg: m, preMsg: pre,);
+                    return ChatbotBubble(
+                      msg: m,
+                      preMsg: pre,
+                    );
                   }).toList(),
                 );
               }),
@@ -68,11 +66,12 @@ class ChatbotScreen extends StatelessWidget {
             // 텍스트 필드 + 사진 선택
             Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.only(topRight: Radius.circular(20), topLeft: Radius.circular(20)),
+                borderRadius:
+                    BorderRadius.only(topRight: Radius.circular(20), topLeft: Radius.circular(20)),
                 color: Colors.white,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.grey.withOpacity(0.7),
+                    color: Colors.grey.withValues(alpha: 0.7),
                     spreadRadius: 0,
                     blurRadius: 5.0,
                     offset: Offset(0, 0), // changes position of shadow
@@ -104,10 +103,12 @@ class ChatbotScreen extends StatelessWidget {
                                         .addAll(chatbotViewModel.imagePickerController.images);
                                     return DefaultDraggableItemWidget(
                                       imageFile: imageFile,
-                                      boxDecoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+                                      boxDecoration:
+                                          BoxDecoration(borderRadius: BorderRadius.circular(20)),
                                       closeButtonAlignment: Alignment.topLeft,
                                       fit: BoxFit.cover,
-                                      closeButtonIcon: const Icon(Icons.delete_rounded, color: Colors.red),
+                                      closeButtonIcon:
+                                          const Icon(Icons.delete_rounded, color: Colors.red),
                                       closeButtonBoxDecoration: null,
                                       showCloseButton: true,
                                       closeButtonMargin: const EdgeInsets.all(3),
@@ -119,7 +120,10 @@ class ChatbotScreen extends StatelessWidget {
                                     height: MediaQuery.sizeOf(context).height * 0.15,
                                     width: MediaQuery.sizeOf(context).width * 0.9,
                                     centerWidget: Icon(Icons.image_search_outlined),
-                                    backgroundColor: Theme.of(context).colorScheme.secondary.withOpacity(0.05),
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .secondary
+                                        .withValues(alpha: 0.05),
                                     margin: EdgeInsets.zero,
                                   ),
                                   // 최대 사진까지 추가 버튼
@@ -138,7 +142,9 @@ class ChatbotScreen extends StatelessWidget {
                               children: [
                                 IconButton(
                                   icon: Icon(
-                                    chatbotViewModel.isUp.value ? Icons.arrow_circle_down : Icons.arrow_circle_up,
+                                    chatbotViewModel.isUp.value
+                                        ? Icons.arrow_circle_down
+                                        : Icons.arrow_circle_up,
                                     color: Colors.black,
                                     size: 25,
                                   ),
@@ -148,7 +154,6 @@ class ChatbotScreen extends StatelessWidget {
                                 ),
                                 Expanded(
                                   child: SizedBox(
-                                    // height: MediaQuery.sizeOf(context).height * 0.05,
                                     child: TextField(
                                       minLines: 1,
                                       maxLines: 5,
@@ -166,7 +171,6 @@ class ChatbotScreen extends StatelessWidget {
                                         isDense: true,
                                         filled: true,
                                         fillColor: Colors.grey.shade300,
-                                        // hintText: "메시지를 입력하세요.",
                                         border: OutlineInputBorder(
                                           borderSide: BorderSide.none,
                                           gapPadding: 0,
@@ -176,24 +180,13 @@ class ChatbotScreen extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                // 추가 버튼은 안넣어도 될듯? submit 콜백 함수 활용
                                 IconButton(
-                                    // padding : EdgeInsets.all(0),
                                   icon: const Icon(Icons.send, color: Colors.black, size: 25),
                                   onPressed: () {
-                                    // 챗봇 형식 정해야됨
-                                    if (chatbotViewModel.textEditorController.text.isNotEmpty) {
-                                      // 채팅 추가 일단 오케이
-                                      final newMsg = ChatbotMsg(
-                                        sendDatetime: DateTime.now().millisecondsSinceEpoch,
-                                        content: chatbotViewModel.textEditorController.text,
-                                        isMe: true,
-                                        images: [],
-                                        status: ChatbotStatus.isMe,
-                                      );
-                                      chatbotViewModel.sendMsg(newMsg);
-                                      chatbotViewModel.textEditorController.clear();
-                                    }
+                                    final content = chatbotViewModel.textEditorController.text;
+                                    if (content.trim().isEmpty) return;
+                                    chatbotViewModel.textEditorController.clear();
+                                    chatbotViewModel.sendMsg(content);
                                   },
                                 ),
                               ],

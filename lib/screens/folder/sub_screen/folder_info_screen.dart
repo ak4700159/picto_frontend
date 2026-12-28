@@ -4,8 +4,6 @@ import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/utils/functions.dart';
 import '../../../config/app_config.dart';
 import '../../../models/folder.dart';
-import '../../../models/user.dart';
-import '../../../services/photo_store_service/photo_store_api.dart';
 import '../../../utils/get_widget.dart';
 
 class FolderInfoScreen extends StatelessWidget {
@@ -80,7 +78,7 @@ class FolderInfoScreen extends StatelessWidget {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: _getSharedPerson(context),
+                children: _getSharedPerson(folder, context),
               ),
             ),
             TopBox(size: 0.05),
@@ -106,7 +104,6 @@ class FolderInfoScreen extends StatelessWidget {
             ),
             // 폴더 내용
             Row(
-              // mainAxisSize: MainAxisSize.max,
               children: [
                 Container(
                   width: MediaQuery.sizeOf(context).width,
@@ -175,10 +172,11 @@ class FolderInfoScreen extends StatelessWidget {
                 children: [
                   Text(
                     '생성일 : ${formatDate(folder.sharedDatetime)}',
-                    style: TextStyle(fontFamily: 'NotoSansKR', fontWeight: FontWeight.w600, fontSize: 12),
+                    style: TextStyle(
+                        fontFamily: 'NotoSansKR', fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                   Text(
-                    '생성자 : ${folder.getUser(folder.generatorId)!.name}',
+                    '생성자 : ${folder.getUser(folder.generatorId)?.accountName ?? "알 수 없음"}',
                     style: TextStyle(
                         fontFamily: 'NotoSansKR',
                         fontWeight: FontWeight.w600, // Bold
@@ -207,8 +205,7 @@ class FolderInfoScreen extends StatelessWidget {
     );
   }
 
-  List<Widget> _getSharedPerson(BuildContext context) {
-    Folder folder = Get.arguments["folder"];
+  List<Widget> _getSharedPerson(Folder folder, BuildContext context) {
     return folder.users
         .map(
           (u) => Container(
@@ -229,20 +226,22 @@ class FolderInfoScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      "  ${u.name}",
+                      "  ${u.accountName ?? "알 수 없음"}",
                       style: TextStyle(
                           fontFamily: 'NotoSansKR',
                           fontWeight: FontWeight.w600, // Bold
                           fontSize: 15),
                     ),
-                    Text(
-                      "  ${u.email}",
-                      style: TextStyle(
-                          fontFamily: 'NotoSansKR',
-                          color: Colors.grey,
-                          fontWeight: FontWeight.w500, // Bold
-                          fontSize: 14),
-                    ),
+                    // 프로필을 비공개로 한 사용자는 이름이 없다.
+                    if (u.name != null)
+                      Text(
+                        "  ${u.name}",
+                        style: TextStyle(
+                            fontFamily: 'NotoSansKR',
+                            color: Colors.grey,
+                            fontWeight: FontWeight.w500, // Bold
+                            fontSize: 14),
+                      ),
                   ],
                 ),
               ],

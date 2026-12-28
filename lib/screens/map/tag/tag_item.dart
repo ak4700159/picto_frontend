@@ -1,12 +1,10 @@
-import 'dart:math';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class TagItem extends StatelessWidget {
-  TagItem({super.key, required this.tagName, required this.remove});
-  List<Color> colors = [
+  const TagItem({super.key, required this.tagName, required this.remove});
+
+  static const List<Color> _colors = [
     Color.fromRGBO(216, 189, 255, 1),
     Color.fromRGBO(216, 198, 255, 1),
     Color.fromRGBO(176, 235, 164, 1),
@@ -18,23 +16,8 @@ class TagItem extends StatelessWidget {
   final String tagName;
   final VoidCallback remove;
 
-  // 고정된 색상 생성을 위해 Options에 tagName 기반 seed 값을 활용
-  Color getStableColorFromTag(String tag) {
-    // tagName의 해시값을 기반으로 seed를 고정 (음수 방지를 위해 절댓값)
-    // final int seed = tagName.hashCode.abs();
-    //
-    // final Options options = Options(
-    //   luminosity: Luminosity.light,
-    //   format: Format.rgb,
-    //   seed: seed,
-    // );
-    //
-    // return RandomColor.getColorObject(options);
-    final index = tag.hashCode.abs() % colors.length;
-    return colors[index];
-  }
-
-
+  // 같은 태그는 항상 같은 색으로 보여준다.
+  Color get _color => _colors[tagName.hashCode.abs() % _colors.length];
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +26,7 @@ class TagItem extends StatelessWidget {
       child: Container(
         height: context.mediaQuery.size.height * 0.06,
         decoration: BoxDecoration(
-          color: getStableColorFromTag(tagName),
+          color: _color,
           borderRadius: BorderRadius.circular(10), // 전체 둥글게
         ),
         child: Row(

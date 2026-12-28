@@ -1,47 +1,44 @@
 import 'package:dio/dio.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-import '../services/photo_store_service/photo_store_api.dart';
-import '../services/user_manager_service/user_api.dart';
-
 class MapViewModel extends GetxController {
-  RxInt navigationBarCurrentIndex = 2.obs;
-  RxInt previousIndex = 0.obs;
+  static const comfyuiIndex = 1;
+  static const mapIndex = 2;
 
-  // RxBool folderUpdate = false.obs;
+  // 0: 챗봇, 1: 사진 편집, 2: 지도, 3: 폴더, 4: 프로필
+  final RxInt navigationBarCurrentIndex = mapIndex.obs;
 
   void changeNavigationBarIndex(int index) {
-    previousIndex.value = navigationBarCurrentIndex.value;
+    // 사진 편집 화면을 떠나면 고르던 사진을 비운다.
+    if (navigationBarCurrentIndex.value == comfyuiIndex && index != comfyuiIndex) {
+      Get.find<ComfyuiViewModel>().reset();
+    }
     navigationBarCurrentIndex.value = index;
   }
 
-  void sendFrame() async {
+  // 열려 있는 창을 닫고 현재 위치를 저장한다. 나중에 이 위치로 사진을 올릴 수 있다.
+  Future<void> sendFrame() async {
+    final position = Get.find<GoogleMapViewModel>().currentPosition.value;
+    if (position == null) return;
+    Get.back();
     try {
-      final googleMapViewModel = Get.find<GoogleMapViewModel>();
-      UploadRequest request = UploadRequest(
+      await PhotoStoreApi().saveFrame(UploadRequest(
         userId: UserManagerApi().ownerId!,
-        lat: googleMapViewModel.currentLat.value,
-        lng: googleMapViewModel.currentLng.value,
+        lat: position.latitude,
+        lng: position.longitude,
         frameActive: true,
         sharedActive: false,
-      );
-      await PhotoStoreApi().uploadPhoto(request);
-      Get.back();
+      ));
       showMsgPopup(msg: "현재 위치로 저장에 성공하였습니다!", space: 0.4);
     } on DioException catch (e) {
-      print("[ERROR] ${e.toString()}");
-      Get.back();
-      if (e.response?.statusCode == 500) {
-        showErrorPopup("위치 저장은 5개까지 가능합니다.");
-      } else {
-        showErrorPopup(e.toString());
-      }
+      showErrorPopup(errorMessage(e, "현재 위치를 저장하지 못했습니다."));
     }
   }
-
-  // 다른 화면으로 전환할 때 데이터 정리
-  void resetFrame() {}
 }

@@ -1,19 +1,17 @@
-import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
 import 'package:flutter/material.dart';
-import 'package:hive/hive.dart';
+import 'package:get/get.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/map/tag/tag_selection_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/screens/map/tag/tag_item.dart';
 
 class TagSelectionScreen extends StatelessWidget {
-  TagSelectionScreen({Key? key}) : super(key: key);
+  TagSelectionScreen({super.key});
+
   final tagSelectionViewModel = Get.find<TagSelectionViewModel>();
 
   @override
   Widget build(BuildContext context) {
-    final tagSelectionViewModel = Get.find<TagSelectionViewModel>();
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
@@ -47,17 +45,14 @@ class TagSelectionScreen extends StatelessWidget {
                     SizedBox(
                       height: 40,
                       child: IconButton(
-                        onPressed: () {
-                          tagSelectionViewModel.updateMap();
-                          Get.back();
-                        },
-                        icon: !tagSelectionViewModel.isChanged.value
+                        onPressed:
+                            tagSelectionViewModel.isChanged ? tagSelectionViewModel.saveTags : null,
+                        icon: !tagSelectionViewModel.isChanged
                             ? SizedBox()
                             : Icon(
                                 Icons.check,
                                 color: AppConfig.mainColor,
                                 size: 30,
-                                // fill: 5,
                               ),
                         color: Colors.white,
                       ),
@@ -113,7 +108,6 @@ class TagSelectionScreen extends StatelessWidget {
                 width: MediaQuery.sizeOf(context).width,
                 height: MediaQuery.sizeOf(context).height * 0.5,
                 decoration: BoxDecoration(
-                  // color: Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Stack(
@@ -178,21 +172,15 @@ class TagSelectionScreen extends StatelessWidget {
             ),
           ),
           validator: (String? input) {
-            if (input?.isEmpty ?? true) {
+            final tag = input?.trim() ?? "";
+            if (tag.isEmpty) {
               return "1글자 이상의 태그명을 입력해주세요";
-            } else if (input!.length > 10) {
+            } else if (tag.length > 10) {
               return "10글자 이하의 태그명을 입력해주세요.";
-            } else if (tagSelectionViewModel.selectedTags.contains(input)) {
+            } else if (tagSelectionViewModel.selectedTags.contains(tag)) {
               return "이미 존재하는 태그명입니다.";
             }
             return null;
-          },
-          onSaved: (String? input) {
-            tagSelectionViewModel.addTag(input!);
-          },
-          onFieldSubmitted: (String? input) {
-            // tagSelectionViewModel.submitTag();
-            // tagSelectionViewModel.textController.text = "";
           },
         ),
       ),
@@ -203,10 +191,7 @@ class TagSelectionScreen extends StatelessWidget {
     return IconButton(
       padding: EdgeInsets.only(top: 10),
       icon: const Icon(Icons.send, color: Colors.grey, size: 25),
-      onPressed: () {
-        tagSelectionViewModel.submitTag();
-        tagSelectionViewModel.textController.text = "";
-      },
+      onPressed: tagSelectionViewModel.submitTag,
     );
   }
 }

@@ -2,26 +2,30 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/screens/upload/upload_dialog.dart';
 import 'package:picto_frontend/screens/upload/upload_view_model.dart';
-import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/utils/functions.dart';
-import 'package:picto_frontend/utils/location.dart';
+import 'package:picto_frontend/widgets/address_text.dart';
 
 // 요구사항
 // 1. 갤러리에서 사진 선택
 // 2. 사진 전송
 // 3. 예외 처리(글자, 얼굴, 합성, 유해 -> 예외처리)
-class UploadScreen extends StatelessWidget {
-  UploadScreen({super.key});
+class UploadScreen extends StatefulWidget {
+  const UploadScreen({super.key});
 
-  final googleViewModel = Get.find<GoogleMapViewModel>();
+  @override
+  State<UploadScreen> createState() => _UploadScreenState();
+}
+
+class _UploadScreenState extends State<UploadScreen> {
   final uploadViewModel = Get.find<UploadViewModel>();
+  final _currentPosition = Get.find<GoogleMapViewModel>().currentPosition.value;
+  late final _frames = uploadViewModel.loadFrames();
 
   @override
   Widget build(BuildContext context) {
@@ -32,64 +36,35 @@ class UploadScreen extends StatelessWidget {
         automaticallyImplyLeading: false,
         backgroundColor: Colors.white,
         title: Obx(
-          () => uploadViewModel.selectedFrame.value == null
-              ? FutureBuilder(
-                  builder: (BuildContext context, AsyncSnapshot snapshot) {
-                    if (snapshot.data == null || snapshot.data == false) {
-                      return CircularProgressIndicator(
-                        color: Colors.grey,
-                      );
-                    } else if (snapshot.hasError) {
-                      return Icon(
-                        Icons.error,
-                        color: Colors.red,
-                      );
-                    } else {
-                      return Row(
-                        children: [
-                          Icon(
-                            Icons.location_on,
-                            color: AppConfig.mainColor,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Text(
-                              snapshot.data,
-                              style: TextStyle(
-                                fontSize: 17,
-                                color: Colors.black,
-                                fontFamily: "NotoSansKR",
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                  },
-                  future: fetchAddressFromKakao(
-                      latitude: googleViewModel.currentLat.value, longitude: googleViewModel.currentLng.value),
-                )
-              : Row(
-                  children: [
-                    Icon(
-                      Icons.location_on,
-                      color: Colors.green,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        uploadViewModel.selectedFrame.value!.location,
-                        style: TextStyle(
-                          fontSize: 17,
-                          color: Colors.black,
-                          fontFamily: "NotoSansKR",
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+          () {
+            // 사진을 올릴 위치: 고른 액자 또는 현재 위치
+            final frame = uploadViewModel.selectedFrame.value;
+            const style = TextStyle(
+              fontSize: 17,
+              color: Colors.black,
+              fontFamily: "NotoSansKR",
+              fontWeight: FontWeight.w700,
+            );
+            return Row(
+              children: [
+                Icon(
+                  Icons.location_on,
+                  color: frame == null ? AppConfig.mainColor : Colors.green,
                 ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: frame == null
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: AddressText(position: _currentPosition, style: style),
+                          )
+                        : Text(frame.location, style: style),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
       body: Column(
@@ -103,7 +78,6 @@ class UploadScreen extends StatelessWidget {
   Widget _getPhotoFrame(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final height = MediaQuery.sizeOf(context).height;
-    final uploadViewModel = Get.find<UploadViewModel>();
     return Padding(
       padding: const EdgeInsets.all(8.0),
       child: Column(
@@ -144,9 +118,7 @@ class UploadScreen extends StatelessWidget {
                             SizedBox(
                               width: width * 0.4,
                               child: TextButton(
-                                onPressed: () {
-                                  uploadViewModel.pickSingleImage();
-                                },
+                                onPressed: uploadViewModel.pickSingleImage,
                                 child: Text(
                                   "다른 사진 선택하기",
                                   style: TextStyle(color: Colors.black),
@@ -165,13 +137,14 @@ class UploadScreen extends StatelessWidget {
                                     },
                                     child: Text(
                                       "사진 저장",
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: Colors.black),
                                     ),
                                   ),
                                   IconButton(
-                                    onPressed: () {
-                                      uploadViewModel.removeSelectedPhoto();
-                                    },
+                                    onPressed: uploadViewModel.removeSelectedPhoto,
                                     icon: Icon(
                                       weight: 20,
                                       Icons.delete_outline,
@@ -197,9 +170,7 @@ class UploadScreen extends StatelessWidget {
                               width: width * 0.5,
                               child: FloatingActionButton(
                                 backgroundColor: AppConfig.mainColor,
-                                onPressed: () async {
-                                  uploadViewModel.pickSingleImage();
-                                },
+                                onPressed: uploadViewModel.pickSingleImage,
                                 child: Padding(
                                   padding: const EdgeInsets.all(8.0),
                                   child: Text(
@@ -245,14 +216,14 @@ class UploadScreen extends StatelessWidget {
           SizedBox(
             height: height * 0.3,
             child: FutureBuilder(
-              future: PhotoStoreApi().getFrames(),
+              future: _frames,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) {
                   return Text(
-                    "등록된 위치를 불러오기 실패",
+                    "등록된 위치를 불러오지 못했습니다.",
                     style: TextStyle(
                       fontFamily: "NotoSansKR",
                       fontSize: 14,
@@ -261,12 +232,10 @@ class UploadScreen extends StatelessWidget {
                     ),
                   );
                 }
-                uploadViewModel.frames.clear();
-                uploadViewModel.frames.addAll(snapshot.data!);
                 return Obx(
                   () => ListView.builder(
                     itemBuilder: (context, idx) {
-                      return _getFrameTime(uploadViewModel.frames[idx]);
+                      return _getFrameTile(uploadViewModel.frames[idx]);
                     },
                     itemCount: uploadViewModel.frames.length,
                   ),
@@ -279,7 +248,7 @@ class UploadScreen extends StatelessWidget {
     );
   }
 
-  Widget _getFrameTime(Photo photo) {
+  Widget _getFrameTile(Photo photo) {
     return Padding(
       padding: const EdgeInsets.all(8.0),
       child: Container(
@@ -294,12 +263,9 @@ class UploadScreen extends StatelessWidget {
           children: [
             Expanded(
               flex: 1,
-              child: IconButton(
-                onPressed: () {},
-                icon: Icon(
-                  Icons.map,
-                  color: AppConfig.mainColor,
-                ),
+              child: Icon(
+                Icons.map,
+                color: AppConfig.mainColor,
               ),
             ),
             Expanded(
@@ -319,9 +285,12 @@ class UploadScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
                     child: Text(
-                      formatDateKorean(photo.updateDatetime!),
+                      formatDateKorean(photo.updateDatetime ?? 0),
                       style: TextStyle(
-                          fontFamily: "Roboto", fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 10),
+                          fontFamily: "Roboto",
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
+                          fontSize: 10),
                     ),
                   ),
                 ],
@@ -341,9 +310,7 @@ class UploadScreen extends StatelessWidget {
                             color: Colors.red,
                             size: 30,
                           ),
-                          onPressed: () {
-                            uploadViewModel.removeFrame(photo.photoId);
-                          }),
+                          onPressed: () => uploadViewModel.removeFrame(photo.photoId)),
                     ),
                     Expanded(
                       flex: 1,
@@ -357,9 +324,7 @@ class UploadScreen extends StatelessWidget {
                                   : Colors.grey,
                               size: 30,
                             ),
-                            onPressed: () {
-                              uploadViewModel.rollFrame(adapt: photo);
-                            },
+                            onPressed: () => uploadViewModel.toggleFrame(photo),
                           )),
                     ),
                   ],

@@ -1,46 +1,34 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/folder/folder_list_screen.dart';
-import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/main_frame_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/profile/profile_screen.dart';
 import 'package:picto_frontend/utils/popup.dart';
+
 import '../icon/picto_icons.dart';
 import 'bot/chatbot_rooms_screen.dart';
-import 'calendar/calendar_view_model.dart';
 import 'comfyui/comfyui_screen.dart';
-import 'comfyui/comfyui_view_model.dart';
 import 'map/google_map/google_map.dart';
-
-enum MapStatus { googleMap, folder, comfyUI, chatbot, setting }
 
 class MapScreen extends StatelessWidget {
   const MapScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    print("main frame build");
-    final height = MediaQuery.sizeOf(context).height;
     final width = MediaQuery.sizeOf(context).width;
     final mapViewModel = Get.find<MapViewModel>();
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
         showSelectionDialog(
-            context: context,
-            positiveEvent: () {
-              SystemNavigator.pop();
-            },
-            negativeEvent: () {
-              Get.back();
-            },
-            positiveMsg: "네",
-            negativeMsg: "아니요",
-            content: "나가시겠습니까?");
+          context: context,
+          content: "나가시겠습니까?",
+          positiveEvent: SystemNavigator.pop,
+        );
       },
       child: Scaffold(
         extendBody: true,
@@ -54,16 +42,16 @@ class MapScreen extends StatelessWidget {
                 children: [
                   FloatingActionButton(
                     heroTag: "map",
-                    backgroundColor: 2 == mapViewModel.navigationBarCurrentIndex.value
-                        ? AppConfig.mainColor
-                        : Colors.grey,
+                    backgroundColor:
+                        mapViewModel.navigationBarCurrentIndex.value == MapViewModel.mapIndex
+                            ? AppConfig.mainColor
+                            : Colors.grey,
                     shape: CircleBorder(),
                     onPressed: () {
-                      if(mapViewModel.navigationBarCurrentIndex.value == 2) {
-                        final googleMApViewModel = Get.find<GoogleMapViewModel>();
-                        googleMApViewModel.moveCurrentPos();
+                      if (mapViewModel.navigationBarCurrentIndex.value == MapViewModel.mapIndex) {
+                        Get.find<GoogleMapViewModel>().moveCurrentPos();
                       } else {
-                        mapViewModel.changeNavigationBarIndex(2);
+                        mapViewModel.changeNavigationBarIndex(MapViewModel.mapIndex);
                       }
                     },
                     child: Icon(
@@ -75,43 +63,28 @@ class MapScreen extends StatelessWidget {
                 ],
               ),
             )),
-        bottomNavigationBar: _getBottomNavigationBar(context),
+        bottomNavigationBar: _getBottomNavigationBar(context, mapViewModel),
         backgroundColor: Colors.transparent,
         body: SafeArea(
           top: false,
           bottom: false,
-          child: Obx(() => _getMainFrame(context)),
+          child: Obx(() => _getMainFrame(mapViewModel.navigationBarCurrentIndex.value)),
         ),
       ),
     );
   }
 
-  // 하단 네비게이션바 호출마다 실행되는 함수
-  Widget _getMainFrame(BuildContext context) {
-    final mapViewModel = Get.find<MapViewModel>();
-    final comfyuiViewModel = Get.find<ComfyuiViewModel>();
-    if (mapViewModel.navigationBarCurrentIndex.value == 4) {
-      // calendarViewModel.buildCalendarEventMap(folderViewModel.convertCalendarEvent());
-    } else if (mapViewModel.navigationBarCurrentIndex.value != 1) {
-      comfyuiViewModel.reset();
-    }
-    return switch (mapViewModel.navigationBarCurrentIndex.value) {
-      // 수정필요 : 0 -> chat_photo bot / 1 -> comfy ui / 2 -> google map / 3 -> folder / 4 -> profile /
+  Widget _getMainFrame(int index) {
+    return switch (index) {
       0 => ChatbotListScreen(),
-      1 => ComfyuiScreen(),
-      2 => CustomGoogleMap(),
+      MapViewModel.comfyuiIndex => ComfyuiScreen(),
+      MapViewModel.mapIndex => CustomGoogleMap(),
       3 => FolderListScreen(),
-      4 => ProfileScreen(),
-      _ => Center(
-          child: Text(
-            'error',
-            style: TextStyle(color: Colors.red, fontSize: 24),
-          ),
-        ),
+      _ => ProfileScreen(),
     };
   }
 
-  Widget _getBottomNavigationBar(BuildContext context) {
+  Widget _getBottomNavigationBar(BuildContext context, MapViewModel mapViewModel) {
     final List<BottomNavigationBarItem> bottomNavigationBarItems = [
       BottomNavigationBarItem(
           icon: Image.asset(
@@ -166,7 +139,6 @@ class MapScreen extends StatelessWidget {
           ),
           label: "프로필"),
     ];
-    final mapViewModel = Get.find<MapViewModel>();
 
     return Container(
       decoration: BoxDecoration(
@@ -183,7 +155,6 @@ class MapScreen extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         shape: AutomaticNotchedShape(
           RoundedRectangleBorder(
-            // side: BorderSide(color: Colors.black, width: 10),
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(20),
               topRight: Radius.circular(20),

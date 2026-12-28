@@ -1,49 +1,33 @@
 import 'dart:typed_data';
 
 class User {
-  final int? userId;
+  final int userId;
   final String? accountName;
+
+  // 프로필을 비공개로 한 다른 사용자의 이름과 소개는 null이다.
   final String? name;
-  final String? email;
-  final String? profilePath;
   final String? intro;
-  final bool? profileActive;
-  final String? password;
-  int? userProfileId;
+
+  // 본인의 정보에만 있다.
+  final String? email;
+  final bool profileActive;
   Uint8List? userProfileData;
 
   User({
-    required this.name,
-    required this.password,
-    required this.email,
+    required this.userId,
+    this.name,
+    this.email,
     this.accountName,
-    this.userId,
     this.intro,
-    this.profilePath,
-    this.profileActive,
-    this.userProfileData,
-    this.userProfileId,
+    this.profileActive = true,
   });
 
   factory User.fromJson(Map<String, dynamic> json) => User(
-    userId: json['userId'] as int,
-    accountName: json['accountName'] as String?,
-    intro: json['intro'] as String?,
-    profilePath: json['profilePath'] as String?,
-    name: json['name'] as String?,
-    profileActive: json['profileActive'],
-    email: json['email'] as String?,
-    password: json['password'] as String?,
-  );
-
-  Map<String, dynamic> toJson() => {
-    'userId': userId,
-    'name': name,
-    'accountName': accountName,
-    'email': email,
-    'profileActive': profileActive,
-    'intro': intro,
-    'profilePath': profilePath,
-    'password': password,
-  };
+        userId: json['userId'],
+        accountName: json['accountName'],
+        intro: json['intro'],
+        name: json['name'],
+        profileActive: json['profileActive'] ?? true,
+        email: json['email'],
+      );
 }

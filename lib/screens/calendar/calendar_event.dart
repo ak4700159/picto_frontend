@@ -1,32 +1,20 @@
-// 달력 구현 필요한 데이터?
-// 1. 어떤 폴더들에 공유되어 있는지(폴더정보 -> 폴더명 정도만?)
-// 2. 업로드 장소
-// 3. 공유 시간(시간만 00시 00분)
-// 4. 공유자
-
-import 'dart:typed_data';
-
+// 캘린더에 보여줄 사진 한 장
 class CalendarEvent {
-  final int uploadTime;
-  final List<String> folderNames;
-  final int photoId;
-  final int folderId;
-  final int ownerId;
-  final String accountName;
-  final String location;
-  final Uint8List? data;
-
   CalendarEvent({
     required this.photoId,
-    required this.folderId,
-    required this.ownerId,
     required this.uploadTime,
     required this.location,
     required this.folderNames,
     required this.accountName,
-    this.data,
   });
 
-  @override
-  String toString() => "owner : $ownerId / photo : $photoId / folder : $folderId";
+  final int photoId;
+  final int uploadTime;
+  final String location;
+
+  // 사진이 들어 있는 폴더
+  final List<String> folderNames;
+
+  // 공유한 사람
+  final String accountName;
 }

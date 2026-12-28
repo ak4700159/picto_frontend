@@ -11,15 +11,15 @@ import '../../../models/folder.dart';
 class FolderSelectionScreen extends StatelessWidget {
   FolderSelectionScreen({super.key});
 
-  final selectedPhotoId = Get.arguments["photoId"];
+  final int selectedPhotoId = Get.arguments["photoId"];
+  final viewModel = Get.find<FolderSelectionViewModel>();
+  final folderViewModel = Get.find<FolderViewModel>();
 
   @override
   Widget build(BuildContext context) {
-    final viewModel = Get.find<FolderSelectionViewModel>();
-    viewModel.setSelectionMode();
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading : false,
+        automaticallyImplyLeading: false,
         scrolledUnderElevation: 0,
         backgroundColor: Colors.white,
         title: Row(
@@ -43,7 +43,6 @@ class FolderSelectionScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
-          // 컬럼 안에 컬럼이 있는 이유는 그러게
           TopBox(size: 0.05),
           SizedBox(
             height: MediaQuery.sizeOf(context).height * 0.65,
@@ -58,9 +57,7 @@ class FolderSelectionScreen extends StatelessWidget {
             width: MediaQuery.sizeOf(context).width * 0.8,
             height: MediaQuery.sizeOf(context).height * 0.07,
             child: FloatingActionButton(
-              onPressed: () {
-                viewModel.copyPhoto(photoId: Get.arguments["photoId"]);
-              },
+              onPressed: () => viewModel.copyPhoto(photoId: selectedPhotoId),
               backgroundColor: AppConfig.mainColor,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -88,18 +85,18 @@ class FolderSelectionScreen extends StatelessWidget {
   }
 
   List<Widget> _getFolderList(BuildContext context) {
-    final folderViewModel = Get.find<FolderViewModel>();
     final folders = folderViewModel.folders.values.toList();
 
     // 1. 정렬 기준에 따라 정렬
     folders.sort((a, b) {
       // "default" 폴더는 항상 최상단
-      if (a.name == "default") return -1;
-      if (b.name == "default") return 1;
+      if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
 
       // 이미 사진이 존재하는 폴더는 상위로
-      bool aHasPhoto = folderViewModel.isPhotoInFolder(folderId: a.folderId, photoId: selectedPhotoId);
-      bool bHasPhoto = folderViewModel.isPhotoInFolder(folderId: b.folderId, photoId: selectedPhotoId);
+      bool aHasPhoto =
+          folderViewModel.isPhotoInFolder(folderId: a.folderId, photoId: selectedPhotoId);
+      bool bHasPhoto =
+          folderViewModel.isPhotoInFolder(folderId: b.folderId, photoId: selectedPhotoId);
 
       if (aHasPhoto && !bHasPhoto) return -1;
       if (!aHasPhoto && bHasPhoto) return 1;
@@ -112,8 +109,6 @@ class FolderSelectionScreen extends StatelessWidget {
   }
 
   Widget _getFolderTile(Folder folder, BuildContext context) {
-    final folderSelectionViewModel = Get.find<FolderSelectionViewModel>();
-    final folderViewModel = Get.find<FolderViewModel>();
     return Container(
       margin: EdgeInsets.all(8),
       padding: EdgeInsets.all(8),
@@ -129,90 +124,75 @@ class FolderSelectionScreen extends StatelessWidget {
         ],
         color: Colors.white,
       ),
-      child: Obx(() => !folderViewModel.isPhotoInFolder(folderId: folder.folderId, photoId: selectedPhotoId)
-          ? Row(
-              // mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                    onPressed: () {
-                      // 폴더 정보 화면으로 이동
-                      Get.toNamed('/folder/info', arguments: {
-                        "folder": folder,
-                      });
-                    },
-                    icon: Icon(
-                      Icons.info,
-                      color: AppConfig.mainColor,
-                    )),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: Obx(() =>
+          !folderViewModel.isPhotoInFolder(folderId: folder.folderId, photoId: selectedPhotoId)
+              ? Row(
                   children: [
-                    Text(
-                      "[폴더명] ${folder.name}",
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                        color: Colors.black,
+                    IconButton(
+                        onPressed: () {
+                          // 폴더 정보 화면으로 이동
+                          Get.toNamed('/folder/info', arguments: {
+                            "folder": folder,
+                          });
+                        },
+                        icon: Icon(
+                          Icons.info,
+                          color: AppConfig.mainColor,
+                        )),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "[폴더명] ${folder.name}",
+                            style: TextStyle(
+                              fontFamily: "NotoSansKR",
+                              fontWeight: FontWeight.w500,
+                              fontSize: 12,
+                              color: Colors.black,
+                            ),
+                          ),
+                          Text(
+                            "[생성 시점] ${formatDate(folder.sharedDatetime)}",
+                            style: TextStyle(
+                              fontFamily: "NotoSansKR",
+                              fontWeight: FontWeight.w500,
+                              fontSize: 12,
+                              color: Colors.black,
+                            ),
+                          ),
+                          Text(
+                            "[생성자 계정명] ${folder.getUser(folder.generatorId)?.accountName ?? "알 수 없음"}",
+                            style: TextStyle(
+                              fontFamily: "NotoSansKR",
+                              fontWeight: FontWeight.w500,
+                              fontSize: 12,
+                              color: Colors.black,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      "[생성 시점] ${formatDate(folder.sharedDatetime)}",
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                        color: Colors.black,
-                      ),
-                    ),
-                    Text(
-                      "[생성자 이메일] ${folder.getUser(folder.generatorId)?.email}",
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                        color: Colors.black,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      "[생성자 계정명] ${folder.getUser(folder.generatorId)?.accountName}",
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                        color: Colors.black,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                    Checkbox(
+                      value: viewModel.selectedFolderIds.contains(folder.folderId),
+                      onChanged: (_) => viewModel.toggle(folder.folderId),
                     ),
                   ],
-                ),
-                Checkbox(
-                  value: folderSelectionViewModel.selectedList[folder.folderId],
-                  onChanged: (val) {
-                    folderSelectionViewModel.selectedList[folder.folderId] = val!;
-                  },
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                // IconButton(
-                //   onPressed: () {},
-                //   icon: Icon(Icons.folder_open),
-                //   color: AppConfig.mainColor,
-                // ),
-                Text(
-                  " \"${folder.name}\" 폴더에는 사진이 존재합니다.",
-                  style: TextStyle(
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w500,
-                    fontSize: 12,
-                    color: Colors.black,
-                  ),
-                ),
-              ],
-            )),
+                )
+              : Row(
+                  children: [
+                    Text(
+                      " \"${folder.name}\" 폴더에는 사진이 존재합니다.",
+                      style: TextStyle(
+                        fontFamily: "NotoSansKR",
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ],
+                )),
     );
   }
 }

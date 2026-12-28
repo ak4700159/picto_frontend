@@ -1,8 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
-import 'package:picto_frontend/utils/functions.dart';
 
 class ComfyuiResultImage extends StatefulWidget {
   final Uint8List originalImage;
@@ -81,12 +79,8 @@ class _ComfyuiResultImageState extends State<ComfyuiResultImage> with TickerProv
                 return Transform.scale(
                   scale: _scaleAnimation.value,
                   child: GestureDetector(
-                    onTap: () async {
-                      final fit = await determineFit(widget.upscaledImage);
-                      Get.toNamed('/comfyui/photo', arguments: {
-                        "fit": fit,
-                        "data": widget.upscaledImage,
-                      });
+                    onTap: () {
+                      Get.toNamed('/comfyui/photo', arguments: {"data": widget.upscaledImage});
                     },
                     child: Image.memory(
                       widget.upscaledImage,
@@ -143,7 +137,7 @@ class _ComfyuiResultImageState extends State<ComfyuiResultImage> with TickerProv
                   bottom: 0,
                   child: Container(
                     width: 2,
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                 );
               },

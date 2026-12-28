@@ -15,7 +15,7 @@ class LoginScreen extends StatelessWidget {
   final _formKey = GlobalKey<FormState>();
   final _loginController = Get.find<LoginViewModel>();
   final CarouselSliderController _controller = CarouselSliderController();
-  List bannerNames = [
+  static const bannerNames = [
     "banner1.jpg",
     "banner2.jpg",
     "banner3.jpg",
@@ -45,14 +45,15 @@ class LoginScreen extends StatelessWidget {
                   SizedBox(height: widgetHeight * 0.02),
                   // 이메일 입력칸
                   Container(
-                    decoration:
-                        BoxDecoration(border: Border(bottom: BorderSide(width: 1, color: Colors.grey.shade300))),
+                    decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(width: 1, color: Colors.grey.shade300))),
                     child: TextFormField(
                       keyboardType: TextInputType.emailAddress,
                       decoration: getCustomInputDecoration(
                           label: "이메일",
-                          hintText: "your@eamil.com",
-                          borderRadius: BorderRadius.only(topRight: Radius.circular(25), topLeft: Radius.circular(25))),
+                          hintText: "your@email.com",
+                          borderRadius: BorderRadius.only(
+                              topRight: Radius.circular(25), topLeft: Radius.circular(25))),
                       validator: emailValidator,
                       onSaved: (value) => _loginController.email.value = value!,
                     ),
@@ -65,14 +66,16 @@ class LoginScreen extends StatelessWidget {
                           label: "비밀번호",
                           suffixIcon: IconButton(
                             icon: Icon(
-                              !_loginController.isPasswordVisible.value ? Icons.visibility : Icons.visibility_off,
+                              !_loginController.isPasswordVisible.value
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
                             ),
                             onPressed: () {
                               _loginController.togglePasswordVisible();
                             },
                           ),
-                          borderRadius:
-                              BorderRadius.only(bottomRight: Radius.circular(25), bottomLeft: Radius.circular(25))),
+                          borderRadius: BorderRadius.only(
+                              bottomRight: Radius.circular(25), bottomLeft: Radius.circular(25))),
                       validator: passwdValidator,
                       onSaved: (value) => _loginController.passwd.value = value!,
                     ),
@@ -96,10 +99,8 @@ class LoginScreen extends StatelessWidget {
                     children: [
                       // 비밀번호 찾기
                       TextButton(
-                        onPressed: () {
-                          // 임시 비밀번호 등록 팝업
-                          showTemporaryPasswordSettingPopup();
-                        },
+                        // 비밀번호 재설정 메일을 보내는 팝업
+                        onPressed: showPasswordResetMailPopup,
                         child: Text(
                           '비밀번호 찾기',
                           style: TextStyle(
@@ -164,36 +165,17 @@ class LoginScreen extends StatelessWidget {
   }
 
   Widget _loggingText() {
-    if (_loginController.loginStatus.value == "not") {
-      return Text(
-        "로그인",
-        style: TextStyle(
-          fontFamily: "NotoSansKR",
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-        ),
-      );
-    } else if (_loginController.loginStatus.value == "loading") {
+    final status = _loginController.loginStatus.value;
+    if (status == LoginStatus.loading) {
       return Transform.scale(
         scale: 0.5,
         child: CircularProgressIndicator(
           color: AppConfig.backgroundColor,
         ),
       );
-    } else if (_loginController.loginStatus.value == "fail") {
-      return Text(
-        "다시 로그인해주세요.",
-        style: TextStyle(
-          fontFamily: "NotoSansKR",
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-        ),
-      );
     }
     return Text(
-      "로그인 성공!",
+      status == LoginStatus.failed ? "다시 로그인해주세요." : "로그인",
       style: TextStyle(
         fontFamily: "NotoSansKR",
         fontSize: 18,
@@ -227,7 +209,7 @@ class LoginScreen extends StatelessWidget {
         autoPlay: true,
         autoPlayInterval: const Duration(seconds: 4),
         onPageChanged: (index, reason) {
-          Get.find<LoginViewModel>().sliderIdx.value = index;
+          _loginController.sliderIdx.value = index;
         },
       ),
     );
@@ -247,7 +229,8 @@ class LoginScreen extends StatelessWidget {
               margin: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(Get.find<LoginViewModel>().sliderIdx.value == entry.key ? 0.9 : 0.4),
+                color: Colors.white
+                    .withValues(alpha: _loginController.sliderIdx.value == entry.key ? 0.9 : 0.4),
               ),
             ),
           );

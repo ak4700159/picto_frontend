@@ -1,28 +1,53 @@
-import 'dart:typed_data';
-
-import 'package:flutter/cupertino.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
 import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
+import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/get_widget.dart';
+import 'package:picto_frontend/utils/popup.dart';
 
 import '../../models/photo.dart';
 import '../../models/user.dart';
 import '../../utils/functions.dart';
 import '../../widgets/like_button.dart';
 
-// 1. 마커 클러스터 화면에서 선택
-// 2. 폴더 사진에서 선택
-class PhotoScreen extends StatelessWidget {
-  PhotoScreen({super.key});
+// 사진 상세 화면. openPhoto()로 연다.
+class PhotoScreen extends StatefulWidget {
+  const PhotoScreen({super.key});
 
+  @override
+  State<PhotoScreen> createState() => _PhotoScreenState();
+}
+
+class _PhotoScreenState extends State<PhotoScreen> {
   final Photo photo = Get.arguments["photo"];
-  final BoxFit fit = Get.arguments["fit"];
   final User user = Get.arguments["user"];
+  late final _imageData = PhotoStoreApi().downloadPhoto(photoId: photo.photoId, scale: 1);
+
+  // 사진을 삭제하고 열려 있는 모든 화면에서 뺀다.
+  Future<void> _deletePhoto() async {
+    try {
+      await PhotoStoreApi().deletePhoto(photo.photoId);
+    } on DioException catch (e) {
+      showErrorPopup(errorMessage(e, "사진을 삭제하지 못했습니다."));
+      return;
+    }
+    Get.find<FolderViewModel>().removePhoto(photo.photoId);
+    Get.find<GoogleMapViewModel>().removePhoto(photo.photoId);
+    Get.find<CalendarViewModel>().removePhoto(photo.photoId);
+    if (mounted) Get.back();
+  }
+
+  void _selectFolders() {
+    Get.find<FolderSelectionViewModel>().selectedFolderIds.clear();
+    Get.toNamed('/folder/select', arguments: {"photoId": photo.photoId});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,25 +58,25 @@ class PhotoScreen extends StatelessWidget {
           // 사진
           Positioned.fill(
             child: FutureBuilder(
-                future: PhotoStoreApi().downloadPhoto(photoId: photo.photoId, scale: 1),
+                future: _imageData,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return Center(child: CircularProgressIndicator());
                   }
-                  if (snapshot.data == null || snapshot.hasError) {
-                    return Image.asset(
-                      '/assets/images/picto_logo.png',
-                      fit: BoxFit.cover,
+                  if (snapshot.data == null) {
+                    return Center(
+                      child: Text(
+                        "사진을 불러오지 못했습니다.",
+                        style: TextStyle(color: Colors.white70, fontFamily: "NotoSansKR"),
+                      ),
                     );
                   }
                   return InteractiveViewer(
-                    // scaleEnabled : false,
                     minScale: 0.1,
                     maxScale: 3.6,
-                    // constrained: false,
                     child: Image.memory(
                       snapshot.data!,
-                      fit:  BoxFit.contain,
+                      fit: BoxFit.contain,
                     ),
                   );
                 }),
@@ -60,45 +85,16 @@ class PhotoScreen extends StatelessWidget {
             Positioned(
                 top: 20,
                 right: 20,
-                child: PopupMenuButton<String>(
+                child: PopupMenuButton<void>(
                   color: Colors.white,
                   icon: const Icon(
                     Icons.more_vert,
                     color: AppConfig.mainColor,
                     size: 25,
                   ),
-                  onSelected: (value) {
-                    switch (value) {
-                      case "delete":
-                        break;
-                      case "move":
-                        break;
-                    }
-                  },
                   itemBuilder: (context) => [
                     PopupMenuItem(
-                      value: "delete",
-                      onTap: () async {
-                        final folderViewModel = Get.find<FolderViewModel>();
-                        bool isSuccess = await PhotoStoreApi().deletePhoto(photo.photoId);
-                        if (isSuccess) {
-                          // 이거 캘린더에도 데이터 반영되게끔 수정 필요
-                          // showPositivePopup("삭제에 성공했습니다!");
-                          folderViewModel.currentFolder.value!.photos.removeWhere((p) => p.photoId == photo.photoId);
-                          folderViewModel.currentFolder.value!.markers
-                              .removeWhere((m) => m.photo.photoId == photo.photoId);
-                          folderViewModel.currentMarkers.removeWhere((m) => m.photo.photoId == photo.photoId);
-                          if(folderViewModel.currentMarkers.isEmpty && folderViewModel.currentFolder.value?.name == "default") {
-                            Get.back();
-                            Get.back();
-                            folderViewModel.folders.remove(folderViewModel.currentFolder.value!.folderId);
-                            await folderViewModel.resetFolder(init: false);
-                          } else {
-                            await folderViewModel.resetFolder(init: false);
-                            Get.back();
-                          }
-                        }
-                      },
+                      onTap: _deletePhoto,
                       child: Row(
                         children: [
                           Icon(
@@ -117,10 +113,7 @@ class PhotoScreen extends StatelessWidget {
                       ),
                     ),
                     PopupMenuItem(
-                      value: "move",
-                      onTap: () => Get.toNamed('/folder/select', arguments: {
-                        "photoId": photo.photoId,
-                      }),
+                      onTap: _selectFolders,
                       child: Row(
                         children: [
                           Icon(
@@ -139,28 +132,20 @@ class PhotoScreen extends StatelessWidget {
                       ),
                     ),
                   ],
-                ))
-          else
-            Positioned(
-                top: 30,
-                right: 20,
-                child: Icon(
-                  Icons.adb,
-                  size: 30,
                 )),
           // 하단 정보 오버레이
           Positioned(
             bottom: 0,
             left: 0,
             right: 0,
-            child: _getInfoWidget(photo, context),
+            child: _getInfoWidget(context),
           ),
         ],
       ),
     );
   }
 
-  Widget _getInfoWidget(Photo photo, BuildContext context) {
+  Widget _getInfoWidget(BuildContext context) {
     return Container(
       width: MediaQuery.sizeOf(context).width,
       height: MediaQuery.sizeOf(context).height * 0.2,
@@ -172,23 +157,17 @@ class PhotoScreen extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [
             Colors.transparent,
-            Colors.black.withOpacity(0.7),
+            Colors.black.withValues(alpha: 0.7),
           ],
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          // 유저 아이콘 (placeholder)
+          // 사진을 올린 사용자
           Expanded(
             flex: 1,
             child: getUserProfile(user: user, context: context, size: 0.1, scale: 0.06),
-            // child: CircleAvatar(
-            //   radius: 20,
-            //   backgroundColor: Colors.white,
-            //   // 아이콘 다른 사용자
-            //   child: Icon(Icons.person, color: Colors.grey[800]),
-            // ),
           ),
           // 텍스트 정보
           Expanded(
@@ -197,8 +176,6 @@ class PhotoScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Text('@cats_save_the_world',
-                //     style: TextStyle(color: Colors.white, fontSize: 14)),
                 Row(
                   children: [
                     Expanded(

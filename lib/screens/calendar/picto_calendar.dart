@@ -1,23 +1,26 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
 import 'package:picto_frontend/config/app_config.dart';
-import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/utils/functions.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import 'calendar_view_model.dart';
 
-class PictoCalendar extends StatelessWidget {
-  PictoCalendar({super.key});
+class PictoCalendar extends StatefulWidget {
+  const PictoCalendar({super.key});
 
+  @override
+  State<PictoCalendar> createState() => _PictoCalendarState();
+}
+
+class _PictoCalendarState extends State<PictoCalendar> {
   final calendarViewModel = Get.find<CalendarViewModel>();
-  final folderViewModel = Get.find<FolderViewModel>();
+  late final Future<void> _loading = calendarViewModel.loadEvents();
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-        future: folderViewModel.convertCalendarEvent(),
+        future: _loading,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return SizedBox(
@@ -61,7 +64,7 @@ class PictoCalendar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: Text(
-                  "서버 오류 ${snapshot.error.toString()} / ${snapshot.stackTrace}",
+                  "캘린더를 불러오지 못했습니다.",
                   style: TextStyle(
                     fontWeight: FontWeight.w500,
                     fontFamily: "NotoSansKR",
@@ -73,34 +76,25 @@ class PictoCalendar extends StatelessWidget {
             );
           }
 
-          // 데이터 초기화
-          calendarViewModel.buildCalendarEventMap(snapshot.data!);
           return Obx(() => TableCalendar(
                 locale: 'ko_KR',
-                firstDay: calendarViewModel.kFirstDay,
-                focusedDay: calendarViewModel.focusedDay.value!,
-                lastDay: calendarViewModel.kLastDay,
+                firstDay: CalendarViewModel.firstDay,
+                focusedDay: calendarViewModel.focusedDay.value,
+                lastDay: CalendarViewModel.lastDay,
                 daysOfWeekHeight: 30,
                 headerStyle: _getCalendarHeaderStyle(),
                 // 선택 마커가 결정되기 전 동일한 마커인지 검증
                 selectedDayPredicate: (day) => isSameDay(calendarViewModel.selectedDay.value, day),
                 rangeStartDay: calendarViewModel.rangeStart.value,
                 rangeEndDay: calendarViewModel.rangeEnd.value,
-                calendarFormat: calendarViewModel.calendarFormat,
-                rangeSelectionMode: calendarViewModel.rangeSelectionMode.value!,
+                rangeSelectionMode: calendarViewModel.rangeSelectionMode.value,
                 eventLoader: calendarViewModel.getEventsForDay,
                 // 캘린더 스타일
                 calendarStyle: _getCalendarStyle(),
                 // 캘린더 내부 빌더 설정
                 calendarBuilders: _getCalendarBuilders(),
-                // 휴일 표시
-                // holidayPredicate: (day) {
-                //   // Every 20th day of the month will be treated as a holiday
-                //   return day.day == 20;
-                // },
                 onDaySelected: calendarViewModel.onDaySelected,
                 onRangeSelected: calendarViewModel.onRangeSelected,
-                // onCalendarCreated: (controller) => _pageController = controller,
               ));
         });
   }
@@ -141,9 +135,6 @@ class PictoCalendar extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       rangeHighlightColor: Color.fromRGBO(238, 227, 253, 0.8),
-      // withinRangeDecoration: const BoxDecoration(
-      //   color: AppConfig.mainColor,
-      // ),
       tableBorder: TableBorder(
         horizontalInside: BorderSide(
           color: Colors.grey.shade200,
@@ -178,7 +169,8 @@ class PictoCalendar extends StatelessWidget {
               margin: EdgeInsets.all(4),
               padding: EdgeInsets.all(2),
               decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.grey, width: 0.5)),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.grey, width: 0.5)),
               child: Text("${events.length}",
                   style: TextStyle(
                     color: color,
@@ -191,73 +183,22 @@ class PictoCalendar extends StatelessWidget {
         );
       },
       dowBuilder: (context, day) {
-        switch (day.weekday) {
-          case 1:
-            return Center(
-              child: Text(
-                '월',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500),
-              ),
-            );
-          case 2:
-            return Center(
-              child: Text(
-                '화',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500),
-              ),
-            );
-          case 3:
-            return Center(
-              child: Text(
-                '수',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500),
-              ),
-            );
-          case 4:
-            return Center(
-              child: Text(
-                '목',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500),
-              ),
-            );
-          case 5:
-            return Center(
-              child: Text(
-                '금',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500),
-              ),
-            );
-          case 6:
-            return Center(
-              child: Text(
-                '토',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500, color: Colors.blue),
-              ),
-            );
-          case 7:
-            return Center(
-              child: Text(
-                '일',
-                style: TextStyle(fontFamily: "NotoSansKR", fontWeight: FontWeight.w500, color: Colors.red),
-              ),
-            );
-        }
+        return Center(
+          child: Text(
+            getKoreanWeekday(day.weekday),
+            style: TextStyle(
+              fontFamily: "NotoSansKR",
+              fontWeight: FontWeight.w500,
+              color: switch (day.weekday) {
+                DateTime.saturday => Colors.blue,
+                DateTime.sunday => Colors.red,
+                _ => null,
+              },
+            ),
+          ),
+        );
       },
       defaultBuilder: (context, day, focusedDay) {
-        if (calendarViewModel.getEventsForDay(day).isEmpty) {
-          return Center(
-            child: Text(
-              '${day.day}',
-              style: TextStyle(
-                fontSize: 14,
-                fontFamily: "NotoSansKR",
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
-              ),
-            ),
-          );
-        }
-
         return Center(
           child: Text(
             '${day.day}',
@@ -265,24 +206,12 @@ class PictoCalendar extends StatelessWidget {
               fontSize: 14,
               fontFamily: "NotoSansKR",
               fontWeight: FontWeight.bold,
-              color: Colors.black, // 일반 날짜 색상
+              // 사진이 있는 날만 진하게 보여준다.
+              color: calendarViewModel.getEventsForDay(day).isEmpty ? Colors.grey : Colors.black,
             ),
           ),
         );
       },
     );
   }
-}
-
-int getHashCode(DateTime key) {
-  return key.day * 1000000 + key.month * 10000 + key.year;
-}
-
-/// Returns a list of [DateTime] objects from [first] to [last], inclusive.
-List<DateTime> daysInRange(DateTime first, DateTime last) {
-  final dayCount = last.difference(first).inDays + 1;
-  return List.generate(
-    dayCount,
-    (index) => DateTime.utc(first.year, first.month, first.day + index),
-  );
 }

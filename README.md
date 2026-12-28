@@ -23,7 +23,7 @@
 
 ## 주요 기능
 
-- **지도**: 지도를 축소하면 시·도와 시·군·구별 대표 사진을 보여 줍니다. 확대하면 내 위치에서 반경 5km 안의 공유 사진을 보여 줍니다. 두 가지 모두 기간과 태그로 골라 볼 수 있습니다. 내 사진과 폴더 사진도 함께 표시할 수 있고, 가까이 있는 사진은 마커 하나로 묶습니다.
+- **지도**: 지도를 축소하면 시·도와 시·군·구별 대표 사진을 보여 줍니다. 확대하면 내 위치에서 반경 5km 안의 공유 사진을 보여 줍니다. 두 가지 모두 정렬, 기간, 태그로 골라 볼 수 있습니다. 내 사진과 폴더 사진도 함께 표시할 수 있고, 가까이 있는 사진은 마커 하나로 묶습니다.
 - **사진 업로드**: 갤러리에서 고른 사진을 현재 위치나 미리 저장한 위치에 올립니다. 서버가 유해 사진, 합성 사진, AI 생성 사진, 사람이 나온 사진, 글자가 많은 사진을 걸러 내고, 통과한 사진에는 태그를 자동으로 붙입니다. 다른 사용자에게 공유할지는 올릴 때 선택합니다.
 - **위치 저장**: 현재 위치를 최대 5개까지 저장해 두고, 나중에 그 위치로 사진을 올립니다.
 - **폴더**: 폴더를 만들고 이메일로 친구를 초대해 사진을 함께 모읍니다. 폴더마다 실시간 채팅을 할 수 있고, 초대를 받으면 푸시 알림이 옵니다.
@@ -39,7 +39,7 @@
 | 프레임워크 | Flutter, Dart |
 | 상태 관리와 화면 이동 | GetX |
 | 서버 통신 | Dio (REST), stomp_dart_client (STOMP, SockJS) |
-| 지도와 위치 | google_maps_flutter, google_maps_cluster_manager_2, geolocator, Kakao Local API |
+| 지도와 위치 | google_maps_flutter, google_maps_cluster_manager_2, geolocator |
 | 기기 저장소 | Hive (챗봇 대화, 편집 결과), SharedPreferences (로그인 정보, 마커 설정) |
 | 알림 | Firebase Cloud Messaging, flutter_local_notifications |
 
@@ -49,8 +49,9 @@
 
 - Flutter 3.29 이상 (Dart 3.7 이상)
 - Android SDK와 JDK 17, Android 기기 또는 에뮬레이터
-- Firebase 프로젝트, Google Maps API 키, Kakao REST API 키
+- Google Maps API 키
 - 실행 중인 [picto_backend](https://github.com/ak4700159/picto_backend) 서버
+- (선택) Firebase 프로젝트. 푸시 알림을 받을 때만 필요합니다.
 
 현재 Android만 설정되어 있습니다. iOS, 웹, 데스크톱 폴더는 있지만 지도 키와 권한 같은 설정이 되어 있지 않습니다.
 
@@ -58,17 +59,19 @@
 
 아래 파일은 키와 서버 주소가 들어 있어 저장소에 올리지 않습니다. 저장소를 내려받은 뒤 직접 만들어야 합니다.
 
-**`.env`** (프로젝트 최상위 폴더)
+**`.env`** (프로젝트 최상위 폴더, 필수)
 
-```dotenv
-PROCESSOR_IP=<PhotoPreProcessor 서버 주소>
-COMFYUI_IP=<사진 편집 서버 주소>
-KAKAO_API_KEY=<Kakao REST API 키>
-```
+`.env.example`을 복사해 만듭니다. 이 파일이 없으면 앱이 빌드되지 않습니다.
 
-서버 주소는 `http://`와 포트 번호를 빼고 IP나 도메인만 적습니다.
+| 이름 | 뜻 |
+|---|---|
+| `SERVER_URL` | PICTO 서버 주소. 에뮬레이터에서는 `http://10.0.2.2:8000`, 휴대폰에서는 서버를 켠 PC의 내부 IP(예: `http://192.168.0.10:8000`) |
+| `CHATBOT_URL` | 챗봇 서버 주소. 비워 두면 챗봇만 쓸 수 없습니다. |
+| `COMFYUI_URL` | 사진 편집 서버 주소. 비워 두면 사진 편집만 쓸 수 없습니다. |
 
-**`android/local.properties`**
+주소를 바꾸면 앱을 다시 빌드해야 합니다. 휴대폰에서 접속이 안 되면 휴대폰과 PC가 같은 Wi-Fi에 있는지, PC 방화벽이 8000번 포트를 막지 않는지 확인하세요.
+
+**`android/local.properties`** (지도를 보려면 필수)
 
 기존 내용은 그대로 두고 아래 한 줄을 추가합니다. 파일이 없으면 새로 만들며, `flutter.sdk` 값은 Flutter가 빌드할 때 채워 줍니다.
 
@@ -76,19 +79,15 @@ KAKAO_API_KEY=<Kakao REST API 키>
 google.map.key=<Google Maps API 키>
 ```
 
-**`lib/firebase_options.dart`와 `android/app/google-services.json`**
+**`android/app/google-services.json`** (선택)
 
-[FlutterFire CLI](https://firebase.google.com/docs/flutter/setup)로 Firebase 프로젝트를 연결하면 두 파일이 만들어집니다. Android 패키지 이름은 `com.example.picto_frontend`입니다.
+Firebase 콘솔에서 Android 앱(패키지 이름 `com.example.picto_frontend`)을 등록하고 내려받은 파일을 넣으면 폴더 초대 푸시 알림이 켜집니다. 파일이 없으면 알림만 꺼지고 앱은 그대로 동작합니다. 서버에도 Firebase 서비스 계정 키를 넣어야 합니다.
 
-```bash
-flutterfire configure
-```
+**`android/key.properties`** (스토어에 올릴 때만)
 
-### 3. 서버 주소 바꾸기
+`storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 적으면 릴리스 빌드에 이 키로 서명합니다. 파일이 없으면 디버그 키로 서명합니다.
 
-`lib/config/app_config.dart`의 `AppConfig.ip` 값을 사용할 백엔드 서버 주소로 바꿉니다. 이 값도 `http://`와 포트 번호 없이 적습니다.
-
-### 4. 실행
+### 3. 실행
 
 ```bash
 flutter pub get
@@ -101,24 +100,38 @@ Hive 모델(`lib/models`의 `@HiveType` 클래스)을 수정했다면 어댑터 
 dart run build_runner build --delete-conflicting-outputs
 ```
 
-처음 실행하면 지도에 사진이 보이지 않을 수 있습니다. 다음 두 가지를 확인해 주세요.
+가입 직후에는 관심 태그가 `돼지` 하나, 기간이 `한달`로 정해져 있어 지도에 다른 사용자의 사진이 거의 보이지 않습니다. 지도 위쪽의 `#` 버튼을 눌러 `고양이`, `산`처럼 보고 싶은 태그를 추가하고, 오른쪽 위의 체크 버튼으로 저장합니다. 태그는 [서버가 붙이는 이름](https://github.com/ak4700159/picto_backend#사진-업로드)과 똑같이 입력해야 합니다. 필요하면 기간도 바꿉니다.
 
-- 마커 노출 옵션은 처음에 모두 꺼져 있습니다. **프로필 > 마커 노출 옵션**에서 표시할 사진 종류를 켠 뒤, 지도를 현재 위치에서 500m 이상 옮깁니다. 확대하거나 축소만 해서는 사진이 나타나지 않을 수 있습니다.
-- 가입 직후에는 관심 태그가 `돼지` 하나, 기간이 `한달`로 정해져 있습니다. 다른 사용자의 사진을 보려면 지도 위쪽의 `#` 버튼을 눌러 `고양이`, `산`처럼 보고 싶은 태그를 추가하고, 오른쪽 위의 체크 버튼으로 저장합니다. 태그는 [서버가 붙이는 이름](https://github.com/ak4700159/picto_backend#사진-업로드)과 똑같이 입력해야 합니다. 필요하면 기간도 바꿉니다.
+### 4. 시험
+
+```bash
+flutter analyze
+flutter test
+```
+
+서버와 통신하는 시험은 서버를 켜고 주소를 알려 준 때만 실행됩니다. 시험용 계정과 사진을 만들므로 개발용 서버에서만 실행하세요.
+
+```bash
+flutter test test/server_test.dart --dart-define=PICTO_URL=http://localhost:8000 --dart-define=MAIL_URL=http://localhost:8025
+```
 
 ## 연동 서버
 
-| 서버 | 포트 | 주소 설정 | 용도 |
-|---|---|---|---|
-| UserManager | 8081 | `AppConfig.ip` | 회원가입, 로그인, 프로필, 필터와 태그 |
-| FolderManager | 8082 | `AppConfig.ip` | 폴더, 초대, FCM 토큰 등록 |
-| PhotoManager | 8083 | `AppConfig.ip` | 주변 사진, 지역 대표 사진, 좋아요 |
-| SessionScheduler | 8084 | `AppConfig.ip` | 현재 위치와 공유한 사진 정보 전송 |
-| ChattingScheduler | 8085 | `AppConfig.ip` | 폴더 채팅 |
-| PhotoStore | 8086 | `AppConfig.ip` | 사진 다운로드와 삭제, 위치 저장 |
-| PhotoPreProcessor | 8087 | `.env`의 `PROCESSOR_IP` | 사진 업로드와 검증 |
-| 챗봇 서버 | 8089 | `AppConfig.ip` | 챗봇 픽토리 |
-| 사진 편집 서버 | 5001 | `.env`의 `COMFYUI_IP` | 업스케일링, 불필요한 대상 제거 |
+PICTO 서버는 주소 하나(`SERVER_URL`)로 접속합니다. 서버의 Caddy가 요청 주소를 보고 알맞은 서비스로 넘깁니다.
+
+| 서버 | 앱의 코드 | 용도 |
+|---|---|---|
+| UserManager | `services/user_manager_service` | 회원가입, 로그인, 프로필, 필터와 태그 |
+| FolderManager | `services/folder_manager_service` | 폴더, 초대, FCM 토큰 등록 |
+| PhotoManager | `services/photo_manager_service` | 주변 사진, 지역 대표 사진, 좋아요, 조회수 |
+| SessionScheduler | `services/session_scheduler_service` | 현재 위치 전송, 근처에 새로 공유된 사진 받기 |
+| ChattingScheduler | `services/chatting_scheduler_service` | 폴더 채팅 |
+| PhotoStore | `services/photo_store_service` | 사진 다운로드와 삭제, 위치 저장, 주소 조회 |
+| PhotoPreProcessor | `services/pre_processor_service` | 사진 업로드와 검증 |
+| 챗봇 서버 | `services/chatbot_manager_service` | 챗봇 픽토리 (`CHATBOT_URL`) |
+| 사진 편집 서버 | `services/comfyui_manager_service` | 업스케일링, 불필요한 대상 제거 (`COMFYUI_URL`) |
+
+로그인하면 받는 토큰을 모든 요청에 붙이고, 토큰이 만료되면 `services/api_client.dart`가 새로 받아 요청을 다시 보냅니다.
 
 챗봇 서버와 사진 편집 서버는 picto_backend 저장소에 포함되어 있지 않습니다. 앱은 ComfyUI 기본 API가 아닌 별도 API(`/upload/upscale`, `/upload/inpaint`)를 호출하므로, ComfyUI만 설치해서는 사진 편집 기능을 사용할 수 없습니다.
 
@@ -146,6 +159,6 @@ lib
 │   ├── comfyui             # 사진 편집
 │   └── profile             # 프로필과 옵션
 ├── services                # 서버별 API와 WebSocket 클라이언트
-├── utils                   # 위치, 날짜, 입력 검증 등 공통 함수
+├── utils                   # 날짜, 입력 검증, 팝업 등 공통 함수
 └── widgets                 # 공통 위젯
 ```

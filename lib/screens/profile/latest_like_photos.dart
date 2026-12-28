@@ -1,13 +1,11 @@
-import 'package:flutter/cupertino.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:picto_frontend/models/photo.dart';
+import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
+import 'package:picto_frontend/widgets/photo_image.dart';
 
-import '../../models/user.dart';
 import '../../services/photo_store_service/photo_store_api.dart';
-import '../../services/user_manager_service/user_api.dart';
-import '../../utils/functions.dart';
 
 class LatestLikePhotos extends StatefulWidget {
   const LatestLikePhotos({super.key});
@@ -17,31 +15,43 @@ class LatestLikePhotos extends StatefulWidget {
 }
 
 class _LatestLikePhotosState extends State<LatestLikePhotos> {
-  List<Photo> latestLikePhotos = [];
+  List<Photo> _photos = [];
+  String _emptyMsg = "불러오는 중...";
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      latestLikePhotos.addAll(await PhotoManagerApi().getLikePhotos());
-      setState(() {});
+    _load();
+  }
+
+  Future<void> _load() async {
+    var photos = <Photo>[];
+    var emptyMsg = "좋아요 누른 사진이 없습니다.";
+    try {
+      photos = await PhotoManagerApi().getLikePhotos();
+    } on DioException {
+      emptyMsg = "좋아요 누른 사진을 불러오지 못했습니다.";
+    }
+    if (!mounted) return;
+    setState(() {
+      _photos = photos;
+      _emptyMsg = emptyMsg;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (latestLikePhotos.isEmpty) {
+    if (_photos.isEmpty) {
       return Center(
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            // boxShadow: [BoxShadow(blurRadius: 1, spreadRadius: 0.5, color: Colors.grey)],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(
-              "좋아요 누른 사진이 없습니다.",
-              style: TextStyle(fontSize: 11, color: Colors.grey, fontFamily: "NotoSansKR", fontWeight: FontWeight.w400),
+        child: Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: Text(
+            _emptyMsg,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey,
+              fontFamily: "NotoSansKR",
+              fontWeight: FontWeight.w400,
             ),
           ),
         ),
@@ -49,7 +59,7 @@ class _LatestLikePhotosState extends State<LatestLikePhotos> {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(left : 8.0),
+      padding: const EdgeInsets.only(left: 8.0),
       child: SizedBox(
         width: MediaQuery.sizeOf(context).width,
         height: MediaQuery.sizeOf(context).height * 0.25,
@@ -59,44 +69,44 @@ class _LatestLikePhotosState extends State<LatestLikePhotos> {
             crossAxisCount: 2,
             childAspectRatio: 1,
           ),
-          itemCount: latestLikePhotos.length,
-          itemBuilder: (context, idx) {
-            return _getLikePhotoTile(context, idx);
-          },
+          itemCount: _photos.length,
+          itemBuilder: (context, idx) => _LikePhotoTile(
+            key: ValueKey(_photos[idx].photoId),
+            photo: _photos[idx],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _getLikePhotoTile(BuildContext context, int idx) {
+class _LikePhotoTile extends StatefulWidget {
+  const _LikePhotoTile({super.key, required this.photo});
+
+  final Photo photo;
+
+  @override
+  State<_LikePhotoTile> createState() => _LikePhotoTileState();
+}
+
+class _LikePhotoTileState extends State<_LikePhotoTile> {
+  late final _imageData = PhotoStoreApi().downloadPhoto(photoId: widget.photo.photoId, scale: 0.3);
+
+  @override
+  Widget build(BuildContext context) {
     return FutureBuilder(
-      future: PhotoStoreApi().downloadPhoto(photoId: latestLikePhotos[idx].photoId, scale: 0.3),
+      future: _imageData,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) {
-          return Icon(Icons.error, size: 100, color: Colors.red);
-        }
         return Padding(
           padding: const EdgeInsets.all(4.0),
           child: GestureDetector(
-            onTap: () async {
-              User? user = await UserManagerApi().getUserByUserId(userId: latestLikePhotos[idx].userId!);
-              BoxFit fit = await determineFit(snapshot.data!);
-              Get.toNamed("/photo", arguments: {
-                "user": user!,
-                "photo": latestLikePhotos[idx],
-                "data": snapshot.data!,
-                "fit": fit,
-              });
-            },
+            onTap: () => openPhoto(widget.photo),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.memory(
-                snapshot.data!,
-                fit: BoxFit.cover,
-              ),
+              child: PhotoImage(imageData: snapshot.data),
             ),
           ),
         );

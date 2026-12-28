@@ -1,90 +1,132 @@
 import 'package:dio/dio.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/models/user.dart';
+import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
-
-import '../../map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/utils/validator.dart';
 
 class RegisterViewModel extends GetxController {
-  RxString email = "".obs;
-  RxString name = "".obs;
-  RxString accountName = "".obs;
-  RxString passwd = "".obs;
-  RxString passwdCheck = "".obs;
-  RxString registerMsg = "회원 가입".obs;
-  RxString emailDuplicatedMsg = "중복 검사".obs;
-  RxBool isPasswordVisible = true.obs;
-  // 중복 검사 시
-  RxBool emailDuplicatedLoading = false.obs;
-  // 이메일 인증 코드 인증 시
-  RxBool emailAuthVerifyLoading = false.obs;
-  // 이메일 인증 코드 전송 시
-  RxBool emailAuthSendLoading = false.obs;
-  // 회원 가입 요청 시
-  RxBool registerLoading = false.obs;
+  String name = "";
+  String accountName = "";
+  String passwd = "";
+  String passwdCheck = "";
+  String emailCode = "";
+  final RxString email = "".obs;
+  final RxBool isPasswordVisible = true.obs;
 
-  // 인증 코드
-  RxString emailCode = "".obs;
-  // 인증 코드 인증 완료 여부
-  RxBool isEmailCodeAuth = false.obs;
+  // 이메일 중복 검사 통과 여부
+  final RxBool isEmailAvailable = false.obs;
   // 인증 코드 전송 여부
-  RxBool isEmailCodeSend = false.obs;
+  final RxBool isEmailCodeSend = false.obs;
+  // 인증 코드 인증 완료 여부
+  final RxBool isEmailCodeAuth = false.obs;
 
-  void validateEmail() async {
-    try {
-      emailDuplicatedLoading.value = true;
-      await UserManagerApi().duplicatedEmail(email.value);
-      showMsgPopup(msg: "사용 가능한 이메일입니다.", space: 0.4);
-      emailDuplicatedMsg.value = "사용 가능";
-    } on DioException catch (e) {
-      showErrorPopup("이미 가입한 이메일입니다");
-      // emailDuplicatedMsg.value = "재검사";
-    }
-    emailDuplicatedLoading.value = false;
-  }
+  // 서버의 응답을 기다리는 중
+  final RxBool emailCheckLoading = false.obs;
+  final RxBool emailCodeSendLoading = false.obs;
+  final RxBool emailCodeVerifyLoading = false.obs;
+  final RxBool registerLoading = false.obs;
 
   void togglePasswordVisible() {
-    isPasswordVisible.value = !isPasswordVisible.value;
+    isPasswordVisible.toggle();
+  }
+
+  // 이메일을 고치면 중복 검사와 인증을 다시 해야 한다.
+  void changeEmail(String value) {
+    email.value = value;
+    emailCode = "";
+    isEmailAvailable.value = false;
+    isEmailCodeSend.value = false;
+    isEmailCodeAuth.value = false;
+  }
+
+  Future<void> validateEmail() async {
+    final invalid = emailValidator(email.value);
+    if (invalid != null) {
+      showMsgPopup(msg: invalid, space: 0.4);
+      return;
+    }
+    await _request(emailCheckLoading, "이메일을 확인하지 못했습니다.", () async {
+      await UserManagerApi().checkEmail(email.value);
+      isEmailAvailable.value = true;
+      showMsgPopup(msg: "사용 가능한 이메일입니다.", space: 0.4);
+    });
+  }
+
+  Future<void> sendEmailCode() async {
+    await _request(emailCodeSendLoading, "인증코드를 보내지 못했습니다.", () async {
+      await UserManagerApi().sendEmailCode(email.value);
+      isEmailCodeSend.value = true;
+      showMsgPopup(msg: "인증코드를 전송하였습니다.", space: 0.4);
+    });
+  }
+
+  Future<void> verifyEmailCode() async {
+    final invalid = emailCodeValidator(emailCode);
+    if (invalid != null) {
+      showMsgPopup(msg: invalid, space: 0.4);
+      return;
+    }
+    await _request(emailCodeVerifyLoading, "인증코드를 확인하지 못했습니다.", () async {
+      final failure = await UserManagerApi().verifyEmailCode(email: email.value, code: emailCode);
+      if (failure != null) {
+        showErrorPopup(failure);
+        return;
+      }
+      isEmailCodeAuth.value = true;
+      showMsgPopup(msg: "인증코드 확인되었습니다!", space: 0.4);
+    });
   }
 
   Future<void> signup() async {
-    final googleMapViewModel = Get.find<GoogleMapViewModel>();
-    try {
-      UserManagerApi().signup(
-        newUser: User(
-          name: name.value,
-          password: passwd.value,
-          email: email.value,
-          accountName: accountName.value,
-        ),
-        lat: googleMapViewModel.currentLat.value,
-        lng: googleMapViewModel.currentLng.value,
+    final notReady = _getNotReadyMessage();
+    if (notReady != null) {
+      showMsgPopup(msg: notReady, space: 0.4);
+      return;
+    }
+    await _request(registerLoading, "회원 가입하지 못했습니다.", () async {
+      final position = Get.find<GoogleMapViewModel>().positionOrDefault;
+      await UserManagerApi().signup(
+        email: email.value,
+        password: passwd,
+        name: name,
+        accountName: accountName,
+        lat: position.latitude,
+        lng: position.longitude,
       );
+      resetController();
+      Get.offAllNamed('/login');
+      showMsgPopup(msg: "회원 가입되었습니다. 로그인해주세요!", space: 0.4);
+    });
+  }
+
+  String? _getNotReadyMessage() {
+    if (!isEmailAvailable.value) return "이메일 중복 검사를 해주세요.";
+    if (!isEmailCodeAuth.value) return "이메일 인증을 완료해주세요.";
+    if (passwd != passwdCheck) return "비밀번호가 일치하지 않습니다.";
+    return null;
+  }
+
+  // 서버에 요청하고, 실패하면 이유를 알린다.
+  Future<void> _request(RxBool loading, String failureMsg, Future<void> Function() request) async {
+    if (loading.value) return;
+    loading.value = true;
+    try {
+      await request();
     } on DioException catch (e) {
-      if (e.response?.statusCode == 406) {
-        registerMsg.value = "네트워크 오류";
-        print("[ERROR]${e.message}");
-      }
+      showErrorPopup(errorMessage(e, failureMsg));
+    } finally {
+      loading.value = false;
     }
   }
 
   void resetController() {
-    email.value = "";
-    name.value = "";
-    accountName.value = "";
-    passwd.value = "";
-    passwdCheck.value = "";
-    registerMsg.value = "회원 가입";
-    emailDuplicatedMsg.value = "중복 검사";
+    name = "";
+    accountName = "";
+    passwd = "";
+    passwdCheck = "";
     isPasswordVisible.value = true;
-    isEmailCodeAuth.value = false;
-    isEmailCodeSend.value = false;
-    emailCode.value = "";
-
-    emailAuthVerifyLoading.value = false;
-    emailAuthSendLoading.value = false;
-    emailDuplicatedLoading.value = false;
-    print("[INFO] 초기화");
+    changeEmail("");
   }
 }

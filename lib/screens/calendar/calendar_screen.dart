@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/calendar/picto_calendar.dart';
@@ -48,15 +47,13 @@ class CalendarScreen extends StatelessWidget {
             ),
             // 캘린더
             Container(
-              decoration: BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                        spreadRadius: 1,
-                        color: Colors.grey.shade100,
-                        blurRadius: 3,
-                        offset: Offset(0, 8)),
-                  ]),
+              decoration: BoxDecoration(color: Colors.white, boxShadow: [
+                BoxShadow(
+                    spreadRadius: 1,
+                    color: Colors.grey.shade100,
+                    blurRadius: 3,
+                    offset: Offset(0, 8)),
+              ]),
               child: PictoCalendar(),
             ),
             // 캘린더 선택 날짜에 따른 리스트
@@ -84,7 +81,7 @@ class CalendarScreen extends StatelessWidget {
 
   Widget _getCalendarEventList() {
     return Obx(() => Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: calendarViewModel.selectedEvents
               .map((event) => CalendarEventTile(event: event))
               .toList(),

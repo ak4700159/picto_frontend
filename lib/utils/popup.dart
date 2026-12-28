@@ -1,9 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
-import 'package:hive/hive.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/utils/validator.dart';
 
 import '../config/app_config.dart';
 import 'get_widget.dart';
@@ -68,8 +69,6 @@ void showMsgPopup({required String msg, required double space}) {
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Container(
-                    // width: width * 0.5,
-                    // height: height * 0.1,
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       boxShadow: [
@@ -127,43 +126,12 @@ void showMsgPopup({required String msg, required double space}) {
   );
 }
 
-Future<void> showBlockingLoading(Duration duration) async {
-  Get.dialog(
-    PopScope(
-      canPop: false, // ← 뒤로가기 버튼도 막음
-      child: Center(
-        child: Container(
-          width: 150,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(
-                color: Colors.black,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-    barrierDismissible: false,
-    barrierColor: Colors.black.withOpacity(0.4),
-  );
-  await Future.delayed(duration);
-  Get.back();
-}
-
-Future<void> showSelectionDialog(
-    {required BuildContext context,
-    required Function positiveEvent,
-    required Function negativeEvent,
-    required String positiveMsg,
-    required String negativeMsg,
-    required String content}) async {
+/// 예/아니요를 묻는 창. "아니요"를 누르면 창만 닫힌다.
+void showSelectionDialog({
+  required BuildContext context,
+  required String content,
+  required VoidCallback positiveEvent,
+}) {
   double width = MediaQuery.sizeOf(context).width;
   double height = MediaQuery.sizeOf(context).height;
   Get.dialog(
@@ -211,8 +179,9 @@ Future<void> showSelectionDialog(
                             ),
                             backgroundColor: AppConfig.mainColor,
                           ),
+                          onPressed: positiveEvent,
                           child: Text(
-                            positiveMsg,
+                            "네",
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.white,
@@ -220,9 +189,6 @@ Future<void> showSelectionDialog(
                               fontWeight: FontWeight.w400,
                             ),
                           ),
-                          onPressed: () async {
-                            positiveEvent();
-                          },
                         ),
                       ),
                     ),
@@ -237,8 +203,9 @@ Future<void> showSelectionDialog(
                             ),
                             backgroundColor: Colors.white,
                           ),
+                          onPressed: () => Get.back(),
                           child: Text(
-                            negativeMsg,
+                            "아니요",
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.black,
@@ -246,9 +213,6 @@ Future<void> showSelectionDialog(
                               fontWeight: FontWeight.w400,
                             ),
                           ),
-                          onPressed: () {
-                            negativeEvent();
-                          },
                         ),
                       ),
                     ),
@@ -263,271 +227,235 @@ Future<void> showSelectionDialog(
   );
 }
 
-Future<void> showTemporaryPasswordSettingPopup() async {
-  bool sending = false;
+/// 비밀번호를 다시 정할 수 있는 링크를 메일로 받는 창
+void showPasswordResetMailPopup() {
+  _showInputPopup(
+    fields: [
+      _InputField(
+          label: "계정 이메일", validator: emailValidator, keyboardType: TextInputType.emailAddress),
+    ],
+    submitText: "재설정 메일 보내기",
+    onSubmit: (values) => UserManagerApi().sendPasswordReset(values[0]),
+    successMsg: "비밀번호를 다시 정할 수 있는 링크를 이메일로 보냈습니다.",
+    failureMsg: "메일을 보내지 못했습니다.",
+  );
+}
+
+/// 비밀번호를 바꾸는 창
+void showPasswordChangePopup() {
+  _showInputPopup(
+    fields: [
+      _InputField(label: "사용중인 비밀번호", validator: passwdValidator, obscureText: true),
+      _InputField(label: "새로운 비밀번호 작성", validator: newPasswdValidator, obscureText: true),
+    ],
+    submitText: "비밀번호 적용",
+    onSubmit: (values) =>
+        UserManagerApi().changePassword(oldPassword: values[0], newPassword: values[1]),
+    successMsg: "비밀번호 변경에 성공하였습니다!",
+    failureMsg: "비밀번호를 변경하지 못했습니다.",
+  );
+}
+
+/// 비밀번호를 확인하고 계정을 삭제하는 창
+void showWithdrawPopup({required VoidCallback onDeleted}) {
+  _showInputPopup(
+    description: "계정을 삭제하면 올린 사진과 폴더도 모두 사라지며 되돌릴 수 없습니다.",
+    fields: [
+      _InputField(label: "비밀번호 확인", validator: passwdValidator, obscureText: true),
+    ],
+    submitText: "계정 삭제",
+    onSubmit: (values) => UserManagerApi().withdraw(password: values[0]),
+    onSuccess: onDeleted,
+    successMsg: "계정이 삭제되었습니다.",
+    failureMsg: "계정을 삭제하지 못했습니다.",
+  );
+}
+
+class _InputField {
+  _InputField({
+    required this.label,
+    required this.validator,
+    this.keyboardType,
+    this.obscureText = false,
+  });
+
+  final String label;
+  final FormFieldValidator<String> validator;
+  final TextInputType? keyboardType;
+  final bool obscureText;
+}
+
+void _showInputPopup({
+  String? description,
+  required List<_InputField> fields,
+  required String submitText,
+  required Future<void> Function(List<String> values) onSubmit,
+  VoidCallback? onSuccess,
+  required String successMsg,
+  required String failureMsg,
+}) {
   Get.dialog(
     barrierDismissible: false,
-    Dialog(
-      insetPadding: EdgeInsets.all(0),
-      child: StatefulBuilder(builder: (context, setState) {
-        final height = MediaQuery.of(context).size.height;
-        final width = MediaQuery.of(context).size.width;
-        TextEditingController emailController = TextEditingController();
-        final formKey = GlobalKey<FormState>();
-        return Container(
-          height: height * 0.21,
-          width: width * 0.9,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: Colors.white,
-          ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: TextButton(
-                          onPressed: () {
-                            Get.back();
-                          },
-                          child: Text(
-                            '닫기',
-                            style: TextStyle(
-                              fontFamily: "NotoSansKR",
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.black,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: width * 0.5,
-                        height: height * 0.08,
-                        margin: const EdgeInsets.all(8),
-                        padding: const EdgeInsets.all(8),
-                        child: FloatingActionButton(
-                          onPressed: () async {
-                            if (sending) return;
-                            if (formKey.currentState?.validate() ?? false) {
-                              sending = true;
-                              setState(() {});
-                              if (await UserManagerApi()
-                                  .sendTemporaryPassword(email: emailController.text)) {
-                                Get.back();
-                                showMsgPopup(msg: "작성하신 이메일로 임시 비밀번호가 전송되었습니다.", space: 0.4);
-                              }
-                              sending = false;
-                              setState(() {});
-                            }
-                          },
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                          backgroundColor: AppConfig.mainColor,
-                          child: sending == true
-                              ? Center(
-                                  child: Container(
-                                    height: height * 0.04,
-                                    width: height * 0.04,
-                                    padding: const EdgeInsets.all(4.0),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  "임시 비밀번호 전송하기",
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontFamily: "NotoSansKR",
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white),
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(5.0),
-                    child: TextFormField(
-                      keyboardType: TextInputType.emailAddress,
-                      controller: emailController,
-                      style: TextStyle(
-                          fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                      decoration: getCustomInputDecoration(
-                        label: "계정 이메일",
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                      validator: (String? val) {
-                        if (emailController.text.isEmpty) {
-                          return "계정 이메일을 작성해주세요";
-                        }
-                        return null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }),
+    _InputPopup(
+      description: description,
+      fields: fields,
+      submitText: submitText,
+      onSubmit: onSubmit,
+      onSuccess: onSuccess,
+      successMsg: successMsg,
+      failureMsg: failureMsg,
     ),
   );
 }
 
-Future<void> showPasswordResetPopup(String email) async {
-  bool sending = false;
-  Get.dialog(
-    barrierDismissible: false,
-    Dialog(
+// 값을 입력받아 서버에 보내고 결과를 알려 주는 창
+class _InputPopup extends StatefulWidget {
+  const _InputPopup({
+    required this.description,
+    required this.fields,
+    required this.submitText,
+    required this.onSubmit,
+    required this.onSuccess,
+    required this.successMsg,
+    required this.failureMsg,
+  });
+
+  final String? description;
+  final List<_InputField> fields;
+  final String submitText;
+  final Future<void> Function(List<String> values) onSubmit;
+
+  // 창을 닫은 뒤에 할 일
+  final VoidCallback? onSuccess;
+  final String successMsg;
+  final String failureMsg;
+
+  @override
+  State<_InputPopup> createState() => _InputPopupState();
+}
+
+class _InputPopupState extends State<_InputPopup> {
+  final _formKey = GlobalKey<FormState>();
+  late final _controllers = [for (final _ in widget.fields) TextEditingController()];
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_sending || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _sending = true);
+    try {
+      await widget.onSubmit([for (final controller in _controllers) controller.text]);
+      if (mounted) Get.back();
+      widget.onSuccess?.call();
+      showMsgPopup(msg: widget.successMsg, space: 0.4);
+    } on DioException catch (e) {
+      if (mounted) setState(() => _sending = false);
+      showErrorPopup(errorMessage(e, widget.failureMsg));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    return Dialog(
       insetPadding: EdgeInsets.all(0),
-      child: StatefulBuilder(
-        builder: (context, setState) {
-          final height = MediaQuery.sizeOf(context).height;
-          final width = MediaQuery.sizeOf(context).width;
-          final passwdOldController = TextEditingController();
-          final passwdNewController = TextEditingController();
-          final formKey = GlobalKey<FormState>();
-          return Form(
-            key: formKey,
-            child: Container(
-              padding: EdgeInsets.all(8),
-              height: height * 0.29,
-              width: width * 0.9,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                color: Colors.white,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
+      child: Container(
+        padding: EdgeInsets.all(8),
+        width: screen.width * 0.9,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: Colors.white,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.description != null)
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: Text(widget.description!, style: _textStyle(Colors.black)),
+                  ),
+                for (int i = 0; i < widget.fields.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.all(5.0),
+                    child: TextFormField(
+                      controller: _controllers[i],
+                      keyboardType: widget.fields[i].keyboardType,
+                      obscureText: widget.fields[i].obscureText,
+                      style: _textStyle(Colors.black),
+                      decoration: getCustomInputDecoration(
+                        label: widget.fields[i].label,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                      validator: widget.fields[i].validator,
+                    ),
+                  ),
+                Row(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.all(5.0),
-                      child: TextFormField(
-                        controller: passwdOldController,
-                        style: TextStyle(
-                            fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                        decoration: getCustomInputDecoration(
-                          label: "사용중인 비밀번호",
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        validator: (String? val) {
-                          if (passwdOldController.text.isEmpty) {
-                            return "비밀번호를 입력해주세요.";
-                          }
-                          return null;
-                        },
-                      ),
+                    _button(
+                      height: screen.height * 0.06,
+                      color: AppConfig.mainColor,
+                      onPressed: _submit,
+                      child: _sending
+                          ? SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 1),
+                            )
+                          : Text(widget.submitText, style: _textStyle(Colors.white)),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(5.0),
-                      child: TextFormField(
-                        keyboardType: TextInputType.emailAddress,
-                        controller: passwdNewController,
-                        style: TextStyle(
-                            fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                        decoration: getCustomInputDecoration(
-                          label: "새로운 비밀번호 작성",
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        validator: (String? val) {
-                          if (passwdNewController.text.isEmpty) {
-                            return "비밀번호를 입력해주세요.";
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Container(
-                            height: height * 0.08,
-                            margin: const EdgeInsets.all(8),
-                            padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-                            child: FloatingActionButton(
-                              heroTag: "adapt",
-                              onPressed: () async {
-                                if (sending) return;
-                                if (formKey.currentState?.validate() ?? false) {
-                                  sending = true;
-                                  setState(() {});
-                                  print("old : ${passwdOldController.text} / new : ${passwdNewController.text} / email : $email");
-                                  if(await UserManagerApi().changePassword(email: email, oldPassword: passwdOldController.text, newPassword: passwdNewController.text)) {
-                                    Get.back();
-                                    showMsgPopup(msg: "비밀번호 변경에 성공하였습니다!", space: 0.4);
-                                  }
-                                  sending = false;
-                                  setState(() {});
-                                }
-                              },
-                              shape:
-                                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                              backgroundColor: AppConfig.mainColor,
-                              child: sending
-                                  ? Center(
-                                      child: SizedBox(
-                                        height: height * 0.04,
-                                        width: height * 0.04,
-                                        child: CircularProgressIndicator(
-                                          color: Colors.white,
-                                          strokeWidth: 1,
-                                        ),
-                                      ),
-                                    )
-                                  : Text(
-                                      "비밀번호 적용",
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          fontFamily: "NotoSansKR",
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.white),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            height: height * 0.08,
-                            margin: const EdgeInsets.all(8),
-                            padding: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
-                            child: FloatingActionButton(
-                              heroTag: "back",
-                              onPressed: () {
-                                Get.back();
-                              },
-                              shape:
-                                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                              backgroundColor: Colors.red,
-                              child: Text(
-                                "취소",
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontFamily: "NotoSansKR",
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                    _button(
+                      height: screen.height * 0.06,
+                      color: Colors.red,
+                      onPressed: () => Get.back(),
+                      child: Text("취소", style: _textStyle(Colors.white)),
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  TextStyle _textStyle(Color color) => TextStyle(
+        fontSize: 12,
+        fontFamily: "NotoSansKR",
+        fontWeight: FontWeight.w600,
+        color: color,
+      );
+
+  Widget _button({
+    required double height,
+    required Color color,
+    required VoidCallback onPressed,
+    required Widget child,
+  }) {
+    return Expanded(
+      child: Container(
+        height: height,
+        margin: const EdgeInsets.all(8),
+        child: FloatingActionButton(
+          heroTag: null,
+          onPressed: onPressed,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+          backgroundColor: color,
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 void showGuidePopup(String msg) {
@@ -583,12 +511,7 @@ void showGuidePopup(String msg) {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            IconButton(
-                padding: EdgeInsets.all(0),
-                onPressed: () {
-                  // Get.back();
-                },
-                icon: Icon(Icons.bookmark)),
+            Icon(Icons.bookmark),
             const Text(
               '가이드라인',
               style: TextStyle(
@@ -600,9 +523,7 @@ void showGuidePopup(String msg) {
             ),
             IconButton(
                 padding: EdgeInsets.all(0),
-                onPressed: () {
-                  Get.back();
-                },
+                onPressed: () => Get.back(),
                 icon: Icon(Icons.cancel_outlined)),
           ],
         ),
@@ -615,111 +536,4 @@ void showGuidePopup(String msg) {
       ),
     ),
   );
-}
-
-Future<bool> showSelectionDialog2(
-    {required BuildContext context,
-      required Function positiveEvent,
-      required Function negativeEvent,
-      required String positiveMsg,
-      required String negativeMsg,
-      required String content}) async {
-  double width = MediaQuery.sizeOf(context).width;
-  double height = MediaQuery.sizeOf(context).height;
-  bool accept = await Get.dialog(
-    Dialog(
-      insetPadding: EdgeInsets.all(0),
-      child: Container(
-        width: width * 0.8,
-        height: height * 0.16,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: Colors.white,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(4.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 12.0),
-                child: Text(
-                  content,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.black,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: height * 0.01,
-              ),
-              SizedBox(
-                width: width * 0.7,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: Colors.black, width: 1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            backgroundColor: AppConfig.mainColor,
-                          ),
-                          child: Text(
-                            positiveMsg,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          onPressed: () async {
-                            positiveEvent();
-                          },
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4.0),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: Colors.black, width: 1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            backgroundColor: Colors.white,
-                          ),
-                          child: Text(
-                            negativeMsg,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.black,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          onPressed: () {
-                            negativeEvent();
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  return accept;
 }

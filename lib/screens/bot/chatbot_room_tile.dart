@@ -57,7 +57,7 @@ class ChatbotRoomTile extends StatelessWidget {
                       padding: const EdgeInsets.all(8.0),
                       child: Text(
                         chatbotList.listName ??
-                            formatDateKorean(chatbotList.messages.first.sendDatetime)
+                            formatDateKorean(chatbotList.createdDatetime)
                                 .substring("0000년 00월".length, "0000년 00월 00일".length),
                         style: TextStyle(
                             fontFamily: "NotoSansKR", fontWeight: FontWeight.w600, fontSize: 12),
@@ -69,9 +69,10 @@ class ChatbotRoomTile extends StatelessWidget {
                   Expanded(
                     flex: 7,
                     child: Text(
-                      chatbotList.messages.isEmpty
-                          ? "  아직 채팅 내용이 없습니다"
-                          : chatbotList.messages.last.content.split('\n').sublist(2).join('\n'),
+                      // 안내 문구만 있으면 아직 대화하지 않은 방이다.
+                      chatbotList.messages.length <= 1
+                          ? "아직 채팅 내용이 없습니다"
+                          : chatbotList.messages.last.content,
                       style: TextStyle(
                           fontFamily: "NotoSansKR", fontWeight: FontWeight.w300, fontSize: 13),
                       maxLines: 2,
@@ -119,21 +120,8 @@ class ChatbotRoomTile extends StatelessWidget {
         Container(
           padding: EdgeInsets.only(top: 12),
           width: MediaQuery.sizeOf(context).width * 0.95,
-          decoration: BoxDecoration(
-              // border: BorderDirectional(
-              //   bottom: BorderSide(
-              //     width: 2,
-              //     color: Colors.grey,
-              //   ),
-              // ),
-              ),
           child: Row(
             children: [
-              // Icon(
-              //   Icons.date_range_rounded,
-              //   color: AppConfig.mainColor,
-              //   size: 25,
-              // ),
               Text(
                 "   $date",
                 style: TextStyle(

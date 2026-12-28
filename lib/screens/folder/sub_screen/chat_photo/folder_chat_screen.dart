@@ -2,18 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/models/chatting_msg.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
-import 'package:picto_frontend/screens/profile/profile_view_model.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
+import 'package:picto_frontend/utils/popup.dart';
 
 import '../../../../config/app_config.dart';
 import 'folder_chat_bubble.dart';
 
 class FolderChatScreen extends StatelessWidget {
-  FolderChatScreen({super.key, required this.folderId});
+  FolderChatScreen({super.key});
 
-  final int folderId;
   final TextEditingController _controller = TextEditingController();
-  final profileViewModel = Get.find<ProfileViewModel>();
   final folderViewModel = Get.find<FolderViewModel>();
 
   @override
@@ -29,7 +26,6 @@ class FolderChatScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   mainAxisAlignment: MainAxisAlignment.center,
-                  // mainAxisSize: MainAxisSize.min,
                   children: [
                     Column(
                       children: [
@@ -76,7 +72,6 @@ class FolderChatScreen extends StatelessWidget {
                         controller: folderViewModel.chatScrollController,
                         reverse: false,
                         padding: const EdgeInsets.all(10),
-                        // 이거 일자별로 그룹핑하는 함수 필요
                         children: result,
                       );
                     }),
@@ -119,21 +114,7 @@ class FolderChatScreen extends StatelessWidget {
                         ),
                         IconButton(
                           icon: const Icon(Icons.send, color: AppConfig.mainColor),
-                          onPressed: () {
-                            if (_controller.text.isNotEmpty) {
-                              final newMsg = ChatMsg(
-                                content: _controller.text,
-                                sendDatetime: DateTime.now().millisecondsSinceEpoch,
-                                userId: UserManagerApi().ownerId!,
-                                accountName: profileViewModel.accountName.value,
-                              );
-                              if (folderViewModel.currentSocket.value!.connected) {
-                                folderViewModel.currentMsgList.add(newMsg);
-                              }
-                              folderViewModel.currentSocket.value?.sendChatMsg(newMsg);
-                              _controller.clear();
-                            }
-                          },
+                          onPressed: _send,
                         ),
                       ],
                     ),
@@ -142,6 +123,19 @@ class FolderChatScreen extends StatelessWidget {
               ),
       ),
     );
+  }
+
+  // 보낸 메시지는 서버를 거쳐 다시 받을 때 화면에 나온다.
+  void _send() {
+    final content = _controller.text.trim();
+    if (content.isEmpty) return;
+    if (content.length > 500) {
+      showErrorPopup("메시지는 500자까지 보낼 수 있습니다.");
+    } else if (folderViewModel.sendChatMsg(content)) {
+      _controller.clear();
+    } else {
+      showErrorPopup("채팅 서버에 연결되어 있지 않습니다. 잠시 후 다시 보내주세요.");
+    }
   }
 
   Widget _getDayTitleWidget(String date, BuildContext context) {

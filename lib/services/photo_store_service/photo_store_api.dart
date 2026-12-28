@@ -1,140 +1,84 @@
-import 'dart:convert';
 import 'dart:typed_data';
-import 'package:debounce_throttle/debounce_throttle.dart';
+
 import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
-import 'package:mime/mime.dart';
+import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/popup.dart';
 
-import '../../config/app_config.dart';
-import '../../models/photo.dart';
-import '../http_interceptor.dart';
-
+/// 사진 저장 서버
 class PhotoStoreApi {
   PhotoStoreApi._();
 
   static final PhotoStoreApi _handler = PhotoStoreApi._();
 
-  factory PhotoStoreApi() {
-    return _handler;
-  }
+  factory PhotoStoreApi() => _handler;
 
-  final String baseUrl = "${AppConfig.httpUrl}:8086/photo-store";
-  Dio dio = Dio(
-    BaseOptions(
-        connectTimeout: const Duration(seconds: 20),
-        contentType: Headers.jsonContentType,
-        receiveTimeout: const Duration(seconds: 20)),
-  )..interceptors.add(CustomInterceptor());
+  final _dio = createPictoDio(timeout: const Duration(seconds: 20));
+  static const _path = "/photo-store";
 
-  // 사진 조회
-  Future<Uint8List> downloadPhoto({required int photoId, required double scale}) async {
-    final hostUrl = "$baseUrl/photos/download/$photoId";
+  // 사진 내려받기. 실패하면 null을 돌려주고, 다음에 다시 받을 수 있게 한다.
+  Future<Uint8List?> downloadPhoto({required int photoId, required double scale}) async {
     try {
-      final response = await dio.get(hostUrl,
-          options: Options(responseType: ResponseType.bytes), // 🔥 핵심 포인트
-          queryParameters: {
-            "scale": scale,
-          });
-      return response.data;
-    } on DioException catch (e) {
-      print("[ERROR]photo download error : ${e.message}");
-    }
-    return Uint8List(0);
-  }
-
-  Future<Uint8List> downloadUserProfile({required int userId, required double scale}) async {
-    int? photoId = await UserManagerApi().getUserProfilePhoto(userId: userId);
-    if (photoId == null) throw Exception("프로필 조회 실패");
-    final hostUrl = "$baseUrl/photos/download/$photoId";
-    try {
-      final response = await dio.get(hostUrl,
-          options: Options(responseType: ResponseType.bytes), // 🔥 핵심 포인트
-          queryParameters: {
-            "scale": scale,
-          });
-      return response.data;
-    } catch (e) {
-      // 에러
-    }
-    return Uint8List(0);
-  }
-
-  // 1. 갤러리에서 이미지 선택(XFile 객체, 추상화된 객체) =>  image_picker 패키지 사용
-  // 2. XFile 객체의 이미지 경로 추출 후 File 객체로 생성(실제 로컬 파일 객체)
-  // 3. FormData.fromMap를 이용해 "Content-Type" : "multipart/form-data" 구현
-  // 4. file = MultipartFile.fromFile(File.path), mimeType = lookupMimeType(_selectedImage!.path) ?? 'application/octet-stream' 활용
-  // 사진 업로드(파라미터 조심)
-  Future<void> uploadPhoto(UploadRequest request) async {
-    try {
-      final hostUrl = "$baseUrl/photos";
-      FormData formData;
-      if (request.file != null) {
-        final mimeType = lookupMimeType(request.file!.path) ?? 'application/octet-stream';
-        formData = FormData.fromMap({
-          'file': await MultipartFile.fromFile(request.file!.path,
-              filename: request.file!.path, contentType: MediaType.parse(mimeType)),
-          'request': MultipartFile.fromString(request.toJson(),
-              contentType: MediaType('application', 'json')),
-        });
-      } else {
-        formData = FormData.fromMap({
-          'request': MultipartFile.fromString(request.toJson(),
-              contentType: MediaType('application', 'json')),
-        });
-      }
-      final response = await dio.post(hostUrl, data: formData);
-    } on DioException catch (e) {
-      rethrow;
+      final response = await _dio.get<List<int>>(
+        "$_path/photos/download/$photoId",
+        queryParameters: {"scale": scale},
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(response.data!);
+    } on DioException {
+      return null;
     }
   }
 
-  // 사진 삭제
-  Future<bool> deletePhoto(int photoId) async {
+  // 사용자의 프로필 사진. 사진이 없거나 받지 못하면 null
+  Future<Uint8List?> downloadUserProfile({required int userId, required double scale}) async {
     try {
-      final response = dio.delete('$baseUrl/photos/$photoId',
-          queryParameters: {"userId": UserManagerApi().ownerId});
-      return true;
-    } catch (e) {
-      showErrorPopup(e.toString());
+      final photoId = await UserManagerApi().getProfilePhotoId(userId: userId);
+      return photoId == null ? null : await downloadPhoto(photoId: photoId, scale: scale);
+    } on DioException {
+      return null;
     }
-    return false;
   }
 
-  // 액자 리스트 조회
-  Future<List<Photo>> getFrames() async {
-    try {
-      final response = await dio
-          .get('$baseUrl/photos/frames', queryParameters: {"userId": UserManagerApi().ownerId});
-      List<Photo> photos = (response.data as List).map((json) => Photo.fromJson(json)).toList();
-      return photos;
-    } catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return [];
-  }
-
-  // 프레임 사진 업로드
-  Future<bool> uploadPhotoInFrame({required int photoId, required Uint8List image}) async {
-    try {
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(image,
-            contentType: MediaType('image', 'jpeg'), filename: "$photoId.jpg"),
+  // 액자(위치) 저장. 5개까지 저장할 수 있고, 넘으면 409 오류
+  Future<void> saveFrame(UploadRequest request) async {
+    await _dio.post(
+      "$_path/photos",
+      data: FormData.fromMap({
         'request': MultipartFile.fromString(
-            jsonEncode({"frameActive": false, "sharedActive": false}),
-            contentType: MediaType('application', 'json')),
-      });
-      final response = await dio.patch('$baseUrl/photos/frame/$photoId', data: formData);
-      return true;
-    } on DioException catch (e) {
-      if(e.response?.statusCode == 500) {
-        showErrorPopup("위치 저장은 5개까지 가능합니다.");
-      } else {
-        showErrorPopup(e.toString());
-      }
-    }
-    return false;
+          request.toJson(),
+          contentType: MediaType('application', 'json'),
+        ),
+      }),
+    );
+  }
+
+  // 사진이나 액자 삭제
+  Future<void> deletePhoto(int photoId) async {
+    await _dio.delete(
+      "$_path/photos/$photoId",
+      queryParameters: {"userId": AuthSession().ownerId},
+    );
+  }
+
+  // 저장한 액자 목록
+  Future<List<Photo>> getFrames() async {
+    final response = await _dio.get(
+      "$_path/photos/frames",
+      queryParameters: {"userId": AuthSession().ownerId},
+    );
+    return (response.data as List).map((json) => Photo.fromJson(json)).toList();
+  }
+
+  // 좌표의 주소. 서버가 주소를 찾지 못하면 "위치 정보 없음"
+  Future<String> getLocation({required double lat, required double lng}) async {
+    final response = await _dio.get(
+      "$_path/location",
+      queryParameters: {"lat": lat, "lng": lng},
+    );
+    return response.data["location"];
   }
 }

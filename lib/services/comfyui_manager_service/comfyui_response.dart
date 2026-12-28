@@ -1,9 +1,8 @@
-
 import 'dart:typed_data';
 
-class ComfyuiResponse{
-  Uint8List original;
-  Uint8List result;
+class ComfyuiResponse {
+  final Uint8List original;
+  final Uint8List result;
 
-  ComfyuiResponse({required this.result, required this.original});
+  ComfyuiResponse({required this.original, required this.result});
 }

@@ -2,14 +2,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart'; // NEW
+import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
 class PhotoComfyuiScreen extends StatelessWidget {
   PhotoComfyuiScreen({super.key});
 
   final Uint8List data = Get.arguments["data"];
-  // final BoxFit fit = Get.arguments["fit"];
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +45,11 @@ class PhotoComfyuiScreen extends StatelessWidget {
                       quality: 100,
                       name: "flutter_image_${DateTime.now().millisecondsSinceEpoch}",
                     );
-                    showMsgPopup(msg: "최근 항목에 사진이 저장되었습니다!", space: 0.4);
+                    if (result is Map && result["isSuccess"] == true) {
+                      showMsgPopup(msg: "최근 항목에 사진이 저장되었습니다!", space: 0.4);
+                    } else {
+                      showErrorPopup("사진을 저장하지 못했습니다.");
+                    }
                   },
                   icon: Icon(
                     Icons.download,

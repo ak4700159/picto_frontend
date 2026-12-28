@@ -1,27 +1,34 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
-import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/picto_logo.dart';
 
 import '../../../../models/notice.dart';
 import '../../../../models/user.dart';
-import '../../../../services/photo_store_service/photo_store_api.dart';
 import '../../../../utils/functions.dart';
 import '../../../../utils/get_widget.dart';
 
-class FolderInvitationScreen extends StatelessWidget {
+class FolderInvitationScreen extends StatefulWidget {
+  const FolderInvitationScreen({super.key});
+
+  @override
+  State<FolderInvitationScreen> createState() => _FolderInvitationScreenState();
+}
+
+class _FolderInvitationScreenState extends State<FolderInvitationScreen> {
+  final viewModel = Get.find<FolderInvitationViewModel>();
+
+  @override
+  void initState() {
+    super.initState();
+    viewModel.getInvitation();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final viewModel = Get.find<FolderInvitationViewModel>();
-    viewModel.getInvitation();
-    // TODO: implement build
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -65,13 +72,7 @@ class FolderInvitationScreen extends StatelessWidget {
                       future:
                           UserManagerApi().getUserByUserId(userId: viewModel.notices[idx].senderId),
                       builder: (context, snapshot) {
-                        if (snapshot.data == null || snapshot.data == false) {
-                          return Row(
-                            children: [
-                              Center(child: CircularProgressIndicator()),
-                            ],
-                          );
-                        } else if (snapshot.hasError) {
+                        if (snapshot.hasError) {
                           return Text(
                             "사용자 정보를 불러올 수 없습니다.",
                             style: TextStyle(
@@ -79,10 +80,11 @@ class FolderInvitationScreen extends StatelessWidget {
                               fontWeight: FontWeight.bold,
                             ),
                           );
-                        } else {
-                          return _getNoticeTile(
-                              context, idx, viewModel.notices[idx], snapshot.data!);
                         }
+                        if (!snapshot.hasData) {
+                          return Center(child: CircularProgressIndicator());
+                        }
+                        return _getNoticeTile(context, viewModel.notices[idx], snapshot.data!);
                       });
                 },
               ),
@@ -93,7 +95,7 @@ class FolderInvitationScreen extends StatelessWidget {
     );
   }
 
-  Widget _getNoticeTile(BuildContext context, int idx, Notice notice, User sender) {
+  Widget _getNoticeTile(BuildContext context, Notice notice, User sender) {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Container(
@@ -116,36 +118,30 @@ class FolderInvitationScreen extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.all(2),
-              child: getUserProfile(user: sender, context: context, size: 0.1, scale : 0.08),
+              child: getUserProfile(user: sender, context: context, size: 0.1, scale: 0.08),
             ),
             SizedBox(
               width: MediaQuery.sizeOf(context).width * 0.45,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "${sender.accountName}님 ${notice.folderName}로 초대하였습니다.",
-                      overflow: TextOverflow.visible,
-                      maxLines: 2,
-                      style: TextStyle(
-                          fontWeight: FontWeight.w500, fontFamily: "NotoSansKR", fontSize: 13),
-                    ),
-                    Text(
-                      "전송 시간 : ${formatDateKorean(notice.createDatetime)}",
-                      style: TextStyle(
-                          fontWeight: FontWeight.w400, fontFamily: "NotoSansKR", fontSize: 10),
-                    )
-                  ],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "${sender.accountName}님이 '${notice.folderName}' 폴더에 초대했습니다.",
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w500, fontFamily: "NotoSansKR", fontSize: 13),
+                  ),
+                  Text(
+                    "전송 시간 : ${formatDateKorean(notice.createDatetime)}",
+                    style: TextStyle(
+                        fontWeight: FontWeight.w400, fontFamily: "NotoSansKR", fontSize: 10),
+                  )
+                ],
               ),
             ),
             IconButton(
-              onPressed: () {
-                final viewModel = Get.find<FolderInvitationViewModel>();
-                viewModel.eventInvitation(notice, true);
-              },
+              onPressed: () => viewModel.eventInvitation(notice, true),
               icon: Icon(
                 Icons.check,
                 size: 25,
@@ -153,10 +149,7 @@ class FolderInvitationScreen extends StatelessWidget {
               ),
             ),
             IconButton(
-              onPressed: () {
-                final viewModel = Get.find<FolderInvitationViewModel>();
-                viewModel.eventInvitation(notice, false);
-              },
+              onPressed: () => viewModel.eventInvitation(notice, false),
               icon: Icon(
                 Icons.delete,
                 size: 25,

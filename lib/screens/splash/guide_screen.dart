@@ -1,8 +1,4 @@
-import 'dart:math';
-
-import 'package:carousel_slider/carousel_options.dart';
 import 'package:carousel_slider/carousel_slider.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -14,7 +10,7 @@ class GuideScreen extends StatelessWidget {
 
   final CarouselSliderController _controller = CarouselSliderController();
   final loginViewModel = Get.find<LoginViewModel>();
-  final List guideImageNames = [
+  static const guideImageNames = [
     "guide1.png",
     "guide2.png",
     "guide4.png",
@@ -28,10 +24,6 @@ class GuideScreen extends StatelessWidget {
             Center(
                 child: Column(
               children: [
-                Container(
-                  // height: MediaQuery.sizeOf(context).height * 0.03,
-                  color: Colors.white,
-                ),
                 sliderWidget(context),
               ],
             )),
@@ -44,7 +36,8 @@ class GuideScreen extends StatelessWidget {
                 sliderIndicator(),
               ],
             ),
-            if (loginViewModel.guideSliderIdx.value == 3) startButton(context)
+            if (loginViewModel.guideSliderIdx.value == guideImageNames.length - 1)
+              startButton(context)
           ],
         ));
   }
@@ -62,8 +55,6 @@ class GuideScreen extends StatelessWidget {
                 child: Image.asset(
                   "assets/images/$name",
                   fit: BoxFit.contain,
-                  // width: parent.mediaQuery.size.width,
-                  // height: parent.mediaQuery.size.height * 0.8,
                 ),
               );
             },
@@ -73,8 +64,6 @@ class GuideScreen extends StatelessWidget {
       options: CarouselOptions(
         height: parent.mediaQuery.size.height,
         viewportFraction: 1.0,
-        autoPlay: false,
-        // autoPlayInterval: const Duration(seconds: 4),
         onPageChanged: (index, reason) {
           loginViewModel.guideSliderIdx.value = index;
         },

@@ -1,52 +1,38 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
+import 'package:picto_frontend/screens/photo/open_photo.dart';
+import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/photo_image.dart';
+
 import '../../../../config/app_config.dart';
-import '../../../../models/user.dart';
-import '../../../../services/user_manager_service/user_api.dart';
-import '../../../../utils/functions.dart';
 
 class FolderPhotoScreen extends StatelessWidget {
-  FolderPhotoScreen({super.key, required this.folderId});
+  FolderPhotoScreen({super.key});
 
   final folderViewModel = Get.find<FolderViewModel>();
-  final int folderId;
 
   @override
   Widget build(BuildContext context) {
-    final folderViewModel = Get.find<FolderViewModel>();
     return Obx(
       () => folderViewModel.loadingComplete.value
           ? RefreshIndicator(
               displacement: 20,
               backgroundColor: Colors.white,
               color: AppConfig.mainColor,
-              onRefresh: () async {
-                // 현재 폴더 업데이트
-                folderViewModel.currentFolder.value = await folderViewModel.currentFolder.value!.updateFolder();
-              },
+              onRefresh: _refresh,
               child: Obx(() => GridView.builder(
                     padding: const EdgeInsets.all(10),
+                    physics: const AlwaysScrollableScrollPhysics(),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 10,
                     ),
                     itemCount: folderViewModel.currentMarkers.length,
-                    itemBuilder: (context, index) {
-                      return Obx(() => folderViewModel.currentMarkers[index].imageData == null
-                          ? SpinKitSpinningCircle(
-                              duration: Duration(seconds: 8),
-                              itemBuilder: (context, index) {
-                                return Center(
-                                  child: Image.asset('assets/images/pictory_color.png'),
-                                );
-                              },
-                            )
-                          : _getPhotoTile(folderViewModel.currentMarkers[index]));
-                    },
+                    itemBuilder: (context, index) =>
+                        _getPhotoTile(folderViewModel.currentMarkers[index]),
                   )),
             )
           : Padding(
@@ -54,7 +40,6 @@ class FolderPhotoScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 mainAxisAlignment: MainAxisAlignment.center,
-                // mainAxisSize: MainAxisSize.min,
                 children: [
                   Column(
                     children: [
@@ -80,6 +65,13 @@ class FolderPhotoScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _refresh() async {
+    final folder = folderViewModel.currentFolder.value;
+    if (folder != null && !await folderViewModel.refreshFolder(folder)) {
+      showErrorPopup("폴더 내용을 모두 불러오지 못했습니다.");
+    }
+  }
+
   Widget _getPhotoTile(PictoMarker marker) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
@@ -89,19 +81,7 @@ class FolderPhotoScreen extends StatelessWidget {
         return Transform.scale(
           scale: value,
           child: GestureDetector(
-            onTap: () async {
-              User? user = await UserManagerApi().getUserByUserId(userId: (marker.photo.userId!));
-              BoxFit fit = await determineFit(marker.imageData!);
-              Get.toNamed(
-                "/photo",
-                arguments: {
-                  "user" : user!,
-                  "photo": marker.photo,
-                  "data": marker.imageData,
-                  "fit": fit,
-                },
-              );
-            },
+            onTap: () => openPhoto(marker.photo),
             child: Container(
               width: 100,
               height: 100,
@@ -114,24 +94,7 @@ class FolderPhotoScreen extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: marker.imageData != null
-                    ? Image.memory(
-                        marker.imageData!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 300,
-                        errorBuilder: (context, object, trace) {
-                          return Image.asset(
-                            'assets/images/picto_logo.png',
-                            fit: BoxFit.cover,
-                          );
-                        },
-                      )
-                    : Center(
-                        child: Text(
-                          'No image',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                      ),
+                child: PhotoImage(imageData: marker.imageData),
               ),
             ),
           ),

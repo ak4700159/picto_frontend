@@ -5,7 +5,6 @@ import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
 
 import '../../config/app_config.dart';
-import '../folder/folder_view_model.dart';
 
 class ChatbotListScreen extends StatelessWidget {
   const ChatbotListScreen({super.key});
@@ -13,8 +12,6 @@ class ChatbotListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chatbotViewModel = Get.find<ChatbotViewModel>();
-    final folderViewModel = Get.find<FolderViewModel>();
-    folderViewModel.isUpdate.value = false;
     return Stack(children: [
       Scaffold(
         appBar: AppBar(
@@ -37,7 +34,6 @@ class ChatbotListScreen extends StatelessWidget {
             ? _getFirstScreen(context)
             : SizedBox(
                 width: MediaQuery.sizeOf(context).width,
-                // height: MediaQuery.sizeOf(context).height * 0.6,
                 child: SingleChildScrollView(
                   child: Obx(() => Column(
                         children: _getChatRoomTileList(),
@@ -97,7 +93,9 @@ class ChatbotListScreen extends StatelessWidget {
         result.add(ChatbotRoomTile(chatbotList: room, isTitle: false));
       }
     });
-    result.add((SizedBox(height: 150,)));
+    result.add((SizedBox(
+      height: 150,
+    )));
     return result;
   }
 

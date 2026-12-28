@@ -1,14 +1,14 @@
-import 'package:flutter/cupertino.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/top_box.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/widgets/picto_logo.dart';
 
 import '../../../config/app_config.dart';
-import '../../../models/folder.dart';
 import '../../../utils/get_widget.dart';
 import '../../../utils/validator.dart';
 
@@ -16,11 +16,11 @@ class FolderCreateScreen extends StatelessWidget {
   FolderCreateScreen({super.key});
 
   final formKey = GlobalKey<FormState>();
+  final nameController = TextEditingController();
+  final contentController = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
-    String? folderName;
-    String? folderContent;
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
@@ -68,38 +68,12 @@ class FolderCreateScreen extends StatelessWidget {
                     child: TextFormField(
                       style: TextStyle(
                           fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                      validator: folderValidator,
-                      onSaved: (val) => folderName = val,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: Color.fromRGBO(217, 217, 217, 0.19),
-                        errorMaxLines: 2,
-                        errorBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.red),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey, width: 1),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey, width: 1),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        hintStyle: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black,
-                        ),
-                        labelStyle: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey,
-                        ),
-                        labelText: "폴더 제목",
-                        hintText: "",
+                      controller: nameController,
+                      validator: folderNameValidator,
+                      decoration: getCustomInputDecoration(
+                        label: "폴더 제목",
+                        borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide(color: Colors.grey, width: 1),
                       ),
                     ),
                   ),
@@ -109,39 +83,13 @@ class FolderCreateScreen extends StatelessWidget {
                     child: TextFormField(
                       style: TextStyle(
                           fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                      validator: folderValidator,
-                      onSaved: (val) => folderContent = val,
+                      controller: contentController,
+                      validator: folderContentValidator,
                       maxLines: 10,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: Color.fromRGBO(217, 217, 217, 0.19),
-                        errorMaxLines: 2,
-                        errorBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.red),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey, width: 1),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey, width: 1),
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                        hintStyle: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black,
-                        ),
-                        labelStyle: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey,
-                        ),
-                        labelText: "폴더 내용",
-                        hintText: "",
+                      decoration: getCustomInputDecoration(
+                        label: "폴더 내용",
+                        borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide(color: Colors.grey, width: 1),
                       ),
                     ),
                   ),
@@ -150,22 +98,7 @@ class FolderCreateScreen extends StatelessWidget {
                     width: MediaQuery.sizeOf(context).width * 0.9,
                     child: FloatingActionButton(
                       backgroundColor: AppConfig.mainColor,
-                      onPressed: () async {
-                        if (formKey.currentState?.validate() ?? false) {
-                          formKey.currentState?.save();
-                          if (folderName == "default") {
-                            showErrorPopup("기폰 폴더는 생성할 수 없습니다");
-                          } else {
-                            Folder? newFolder = await FolderManagerApi()
-                                .createFolder(folderName: folderName!, content: folderContent!);
-                            if (newFolder != null) {
-                              Get.find<FolderViewModel>().resetFolder(init: false);
-                              Get.back();
-                              showMsgPopup(msg: "새로운 폴더가 생성되었습니다.", space: 0.4);
-                            }
-                          }
-                        }
-                      },
+                      onPressed: _createFolder,
                       child: Text(
                         "폴더 생성하기",
                         style: TextStyle(
@@ -184,5 +117,20 @@ class FolderCreateScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _createFolder() async {
+    if (!(formKey.currentState?.validate() ?? false)) return;
+    try {
+      await FolderManagerApi().createFolder(
+        folderName: nameController.text.trim(),
+        content: contentController.text.trim(),
+      );
+      await Get.find<FolderViewModel>().resetFolder();
+      Get.back();
+      showMsgPopup(msg: "새로운 폴더가 생성되었습니다.", space: 0.4);
+    } on DioException catch (e) {
+      showErrorPopup(errorMessage(e, "폴더를 만들지 못했습니다."));
+    }
   }
 }

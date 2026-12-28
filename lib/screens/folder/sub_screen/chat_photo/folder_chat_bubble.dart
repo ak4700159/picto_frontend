@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/models/chatting_msg.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
@@ -18,7 +17,7 @@ class ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    bool isMe = UserManagerApi().ownerId == msg.userId ? true : false;
+    final isMe = UserManagerApi().ownerId == msg.userId;
     return isMe ? _getMyChat(msg) : _getOtherChat(msg, context);
   }
 
@@ -84,9 +83,8 @@ class ChatBubble extends StatelessWidget {
                               width: MediaQuery.sizeOf(context).width * 0.1,
                               margin: EdgeInsets.all(0),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(100),
-                                color: Colors.grey.shade200
-                              ),
+                                  borderRadius: BorderRadius.circular(100),
+                                  color: Colors.grey.shade200),
                               child: Icon(
                                 Icons.person,
                                 color: getColorFromUserId(msg.userId),

@@ -1,17 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
+import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/animated_marker_widget.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
+import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-
-import '../../../../config/app_config.dart';
-import '../../../../models/photo.dart';
-import '../../../../models/user.dart';
-import '../../../../services/photo_store_service/photo_store_api.dart';
-import '../../../../utils/functions.dart';
-import '../marker/animated_marker_widget.dart';
-import '../marker/picto_marker.dart';
+import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
+import 'package:picto_frontend/utils/functions.dart';
 
 class MarkerListBottomSheet extends StatefulWidget {
   final List<PictoMarker> markers;
@@ -30,103 +28,57 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _startDownloadAllImages();
+    _loadPhotos();
   }
 
-  Future<void> _startDownloadAllImages() async {
-    Set<String> locationNames = {};
+  Future<void> _loadPhotos() async {
+    aroundPhotos = await _findAroundPhotos();
 
-    // 추천 이미지 추가 -> 대표 사진 주변 사진 추가하기
-    final googleMapViewModel = Get.find<GoogleMapViewModel>();
-    for (PictoMarker marker in widget.markers) {
-      if (googleMapViewModel.currentStep == "large") {
-        locationNames.add(marker.photo.location.split(' ')[0]);
-      } else if (googleMapViewModel.currentStep == "middle") {
-        locationNames.add(marker.photo.location.split(' ')[1]);
-      } else {
-        locationNames.add(marker.photo.location.split(' ')[2]);
-      }
-    }
-
-    // 대표 사진 지역 주변으로 주변 사진 검색
-    for (String locationName in locationNames) {
-      List<Photo> temp = await PhotoManagerApi()
-          .getRandomPhotosByLocation(locationName: locationName, count: 10, eventType: "random");
-      aroundPhotos.addAll(
-          temp.map((p) => PictoMarker(photo: p, type: PictoMarkerType.aroundPhoto)).toList());
-    }
-
-    // 중복 요소 제거
-    aroundPhotos.removeWhere(
-        (aroundPhoto) => widget.markers.any((p) => p.photo.photoId == aroundPhoto.photo.photoId));
-
+    // 아직 받지 않은 이미지 내려받기
+    final targets =
+        [...widget.markers, ...aroundPhotos].where((marker) => marker.imageData == null).toList();
     int completed = 0;
-    int total = widget.markers.where((m) => m.imageData == null).length + aroundPhotos.length;
-    if (total == 0) {
-      setState(() {
-        progress = 1.0;
-        loadingComplete = true;
-      });
-      return;
+    await Future.wait(targets.map((marker) async {
+      marker.imageData = await PhotoStoreApi().downloadPhoto(
+        photoId: marker.photo.photoId,
+        scale: 0.5,
+      );
+      completed++;
+      if (mounted) setState(() => progress = completed / targets.length);
+    }));
+
+    if (mounted) setState(() => loadingComplete = true);
+  }
+
+  // 묶인 사진들과 같은 지역의 다른 사진 찾기
+  Future<List<PictoMarker>> _findAroundPhotos() async {
+    final depth = switch (Get.find<GoogleMapViewModel>().currentStep) {
+      "large" => 0,
+      "middle" => 1,
+      _ => 2,
+    };
+    final locationNames = <String>{};
+    for (final marker in widget.markers) {
+      // 주소를 모르는 사진은 "위치 정보 없음"처럼 지역 이름이 없다.
+      if (marker.photo.location == unknownLocation) continue;
+      final names = marker.photo.location.split(' ');
+      if (names.length > depth) locationNames.add(names[depth]);
     }
 
-    final tasks = <Future<void>>[];
-    for (int i = 0; i < widget.markers.length; i++) {
-      final marker = widget.markers[i];
-      if (marker.imageData == null) {
-        tasks.add(() async {
-          try {
-            final data = await PhotoStoreApi().downloadPhoto(
-              photoId: marker.photo.photoId,
-              scale: 0.5,
-            );
-            marker.imageData = data;
-          } catch (e) {
-            print("[ERROR] Failed to download image for photoId ${marker.photo.photoId}");
-          }
-
-          completed++;
-          // UI 갱신은 메인 스레드에서
-          if (mounted) {
-            setState(() {
-              progress = completed / total;
-            });
-          }
-        }());
+    final photos = await Future.wait(locationNames.map((name) async {
+      try {
+        return await PhotoManagerApi().getRandomPhotosByLocation(locationName: name, count: 10);
+      } on DioException {
+        // 한 지역을 불러오지 못해도 나머지는 보여준다.
+        return [];
       }
-    }
-
-    if (aroundPhotos.isNotEmpty) {
-      for (int i = 0; i < aroundPhotos.length; i++) {
-        tasks.add(() async {
-          try {
-            final data = await PhotoStoreApi().downloadPhoto(
-              photoId: aroundPhotos[i].photo.photoId,
-              scale: 0.5,
-            );
-            aroundPhotos[i].imageData = data;
-          } catch (e) {
-            print("[ERROR] Failed to download image for photoId ${aroundPhotos[i].photo.photoId}");
-          }
-
-          completed++;
-          // UI 갱신은 메인 스레드에서
-          if (mounted) {
-            setState(() {
-              progress = completed / total;
-            });
-          }
-        }());
-      }
-    }
-
-    await Future.wait(tasks);
-
-    if (mounted) {
-      setState(() {
-        loadingComplete = true;
-      });
-    }
+    }));
+    return photos
+        .expand((photos) => photos)
+        .map((photo) => PictoMarker(photo: photo, type: PictoMarkerType.aroundPhoto))
+        .toSet()
+        .difference(widget.markers.toSet())
+        .toList();
   }
 
   @override
@@ -175,9 +127,6 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
           child: Container(
             margin: EdgeInsets.only(left: 100, right: 100, bottom: 13),
             decoration: BoxDecoration(
-              boxShadow: [
-                // BoxShadow(color: Colors.grey.shade100, blurRadius: 1, spreadRadius: 1)
-              ],
               color: Colors.black,
               borderRadius: BorderRadius.circular(30),
             ),
@@ -192,7 +141,8 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                   margin: EdgeInsets.all(16),
                   padding: EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                      border: BorderDirectional(bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
+                      border: BorderDirectional(
+                          bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
                   child: Row(
                     children: [
                       Icon(
@@ -220,17 +170,7 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                       return Align(
                         alignment: Alignment.topCenter,
                         child: GestureDetector(
-                          onTap: () async {
-                            BoxFit fit = await determineFit(marker.imageData!);
-                            User? user = await UserManagerApi()
-                                .getUserByUserId(userId: (marker.photo.userId!));
-                            Get.toNamed("/photo", arguments: {
-                              "photo": marker.photo,
-                              "data": marker.imageData,
-                              "user": user!,
-                              "fit": fit,
-                            });
-                          },
+                          onTap: () => openPhoto(marker.photo),
                           child: SizedBox(
                             width: MediaQuery.sizeOf(context).height * 0.3,
                             height: MediaQuery.sizeOf(context).height * 0.5,
@@ -273,7 +213,8 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                   margin: EdgeInsets.all(16),
                   padding: EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                      border: BorderDirectional(bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
+                      border: BorderDirectional(
+                          bottom: BorderSide(width: 2, color: Colors.grey.shade300))),
                   child: Row(
                     children: [
                       Icon(
@@ -297,8 +238,6 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                     scrollDirection: Axis.horizontal,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2, // 2행
-                      // mainAxisSpacing: 2,
-                      // crossAxisSpacing: 2,
                       childAspectRatio: 1.1,
                     ),
                     itemCount: aroundPhotos.length,
@@ -307,24 +246,13 @@ class _MarkerListBottomSheetState extends State<MarkerListBottomSheet> {
                       return Align(
                         alignment: Alignment.topCenter,
                         child: GestureDetector(
-                          onTap: () async {
-                            BoxFit fit = await determineFit(marker.imageData!);
-                            User? user = await UserManagerApi()
-                                .getUserByUserId(userId: (marker.photo.userId!));
-                            Get.toNamed("/photo", arguments: {
-                              "photo": marker.photo,
-                              "data": marker.imageData,
-                              "user": user!,
-                              "fit": fit,
-                            });
-                          },
+                          onTap: () => openPhoto(marker.photo),
                           child: Container(
                             margin: EdgeInsets.all(4),
                             decoration: BoxDecoration(color: Colors.white, boxShadow: [
                               BoxShadow(color: Colors.grey, blurRadius: 1, spreadRadius: 0.5)
                             ]),
                             width: MediaQuery.sizeOf(context).width * 0.8,
-                            // height: MediaQuery.sizeOf(context).width * 0.9,
                             child: Column(
                               children: [
                                 SizedBox(

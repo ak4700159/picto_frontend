@@ -1,11 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 
 import '../../config/app_config.dart';
 import '../../models/folder.dart';
-import '../../services/user_manager_service/user_api.dart';
+import '../../services/api_client.dart';
+import '../../utils/popup.dart';
 import '../profile/profile_view_model.dart';
 
 class FolderListScreen extends StatelessWidget {
@@ -48,22 +49,10 @@ class FolderListScreen extends StatelessWidget {
             menuPadding: EdgeInsets.all(0),
             color: Colors.white,
             icon: const Icon(Icons.more_vert, color: AppConfig.mainColor),
-            onSelected: (value) {
-              switch (value) {
-                case "create":
-                  break;
-                case "invite":
-                  break;
-              }
-            },
             itemBuilder: (context) => [
               PopupMenuItem(
                 padding: EdgeInsets.all(4),
-                value: "create",
-                onTap: () {
-                  Get.back();
-                  Get.toNamed('/folder/create');
-                },
+                onTap: () => Get.toNamed('/folder/create'),
                 child: Row(
                   children: [
                     Icon(Icons.create_new_folder, color: AppConfig.mainColor),
@@ -80,12 +69,8 @@ class FolderListScreen extends StatelessWidget {
                 ),
               ),
               PopupMenuItem(
-                value: "invite",
                 padding: EdgeInsets.all(4),
-                onTap: () {
-                  Get.back();
-                  Get.toNamed('/folder/invite');
-                },
+                onTap: () => Get.toNamed('/folder/invite'),
                 child: Row(
                   children: [
                     Icon(Icons.mail_lock, color: AppConfig.mainColor),
@@ -120,19 +105,16 @@ class FolderListScreen extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            onPressed: () async {
+            onPressed: () {
               // 폴더 사진 화면 이동
-              final folderViewModel = Get.find<FolderViewModel>();
-              if (folderViewModel.currentFolder.value?.folderId != folder.folderId) {
-                folderViewModel.changeFolder(folderId: folder.folderId);
+              if (folderViewModel.currentFolder.value != folder) {
+                folderViewModel.changeFolder(folder);
               }
-              Get.toNamed('/folder', arguments: {
-                "folderId": folder.folderId,
-              });
+              Get.toNamed('/folder', arguments: {"folder": folder});
             },
             icon: Icon(
-              _getFolderIcon(folder.generatorId, folder.name),
-              color: folder.name == "default"
+              folder.isDefault ? Icons.person : Icons.folder,
+              color: folder.isDefault
                   ? Colors.black
                   : folder.users.length <= 1
                       ? AppConfig.mainColor
@@ -153,49 +135,27 @@ class FolderListScreen extends StatelessWidget {
     );
   }
 
-  IconData _getFolderIcon(int generatorId, String folderName) {
-    if (folderName == "default") {
-      return Icons.person;
-    } else if (UserManagerApi().ownerId == generatorId) {
-      return Icons.folder;
-    }
-    return Icons.folder;
-  }
-
-
   Widget _getFolderList(BuildContext context) {
-    final notOrderedFolders = {
-      'my': <Folder>[],
-      'shared': <Folder>[],
-    };
-
-    for (final folder in folderViewModel.folders.values) {
-      // 사용자 목록이 1명이고, 그 유저의 ID가 ownerId일 경우 -> 'my'
-      if ((folder.users.length <= 1) || (folder.name == "default")) {
-        notOrderedFolders['my']!.add(folder);
-      } else {
-        notOrderedFolders['shared']!.add(folder);
-      }
-    }
-
-    List<Folder> myFolders = notOrderedFolders["my"]!
+    // 기본 폴더가 맨 앞에 오고, 나머지는 오래된 순서로 보여준다.
+    final folders = folderViewModel.folders.values.toList()
       ..sort((a, b) {
-        if (a.name == "default") return -1;
-        if (b.name == "default") return 1;
+        if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
         return a.sharedDatetime.compareTo(b.sharedDatetime);
       });
-    List<Folder> sharedFolders = notOrderedFolders["shared"]!;
+    // 나 혼자 쓰는 폴더는 내 폴더, 둘 이상이 쓰는 폴더는 공유 폴더로 나눈다.
+    bool isMyFolder(Folder folder) => folder.isDefault || folder.users.length <= 1;
+    final myFolders = folders.where(isMyFolder).toList();
+    final sharedFolders = folders.where((folder) => !isMyFolder(folder)).toList();
     double height = MediaQuery.sizeOf(context).height;
     double width = MediaQuery.sizeOf(context).width;
 
-    return SingleChildScrollView(
-      child: RefreshIndicator(
-        displacement: 20,
-        backgroundColor: Colors.white,
-        color: AppConfig.mainColor,
-        onRefresh: () async {
-          await folderViewModel.resetFolder(init: true);
-        },
+    return RefreshIndicator(
+      displacement: 20,
+      backgroundColor: Colors.white,
+      color: AppConfig.mainColor,
+      onRefresh: _refresh,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -226,7 +186,7 @@ class FolderListScreen extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  margin:  EdgeInsets.all(4),
+                  margin: EdgeInsets.all(4),
                   padding: EdgeInsets.all(20),
                   height: 3.0,
                   width: width * 0.8,
@@ -254,8 +214,6 @@ class FolderListScreen extends StatelessWidget {
                 ),
                 itemCount: sharedFolders.length,
                 itemBuilder: (context, index) {
-                  // List<Folder> folders = folderViewModel.folders.values.toList();
-                  sharedFolders.sort((a, b) => a.sharedDatetime.compareTo(b.sharedDatetime));
                   return _getFolderWidget(sharedFolders[index]);
                 },
               ),
@@ -267,5 +225,13 @@ class FolderListScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _refresh() async {
+    try {
+      await folderViewModel.resetFolder();
+    } on DioException catch (e) {
+      showErrorPopup(errorMessage(e, "폴더를 불러오지 못했습니다."));
+    }
   }
 }

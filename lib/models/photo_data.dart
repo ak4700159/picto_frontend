@@ -18,7 +18,7 @@ class PhotoData {
 
   factory PhotoData.fromJson(Map<String, dynamic> json) {
     return PhotoData(
-        photoId: int.parse(json["photo_id"]),
+        photoId: int.tryParse(json["photo_id"].toString()),
         data: base64Decode(json["photo_bytes"]),
         content: json["content"]);
   }

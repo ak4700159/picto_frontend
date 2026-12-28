@@ -1,21 +1,60 @@
-import 'package:flutter/cupertino.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/utils/get_widget.dart';
+import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/utils/validator.dart';
 
 import '../../config/app_config.dart';
 
-void showProfileModifyDialog(BuildContext context) {
-  final profileViewModel = Get.find<ProfileViewModel>();
-  final accountEditController = TextEditingController();
-  final introEditController = TextEditingController();
-  final formKey = GlobalKey<FormState>();
-  double width = MediaQuery.sizeOf(context).width;
-  double height = MediaQuery.sizeOf(context).height;
-  Get.dialog(
-    barrierDismissible: false,
-    Dialog(
+void showProfileModifyDialog() {
+  Get.dialog(barrierDismissible: false, const _ProfileModifyDialog());
+}
+
+class _ProfileModifyDialog extends StatefulWidget {
+  const _ProfileModifyDialog();
+
+  @override
+  State<_ProfileModifyDialog> createState() => _ProfileModifyDialogState();
+}
+
+class _ProfileModifyDialogState extends State<_ProfileModifyDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _profileViewModel = Get.find<ProfileViewModel>();
+  late final _accountController = TextEditingController(text: _profileViewModel.accountName.value);
+  late final _introController = TextEditingController(text: _profileViewModel.intro.value);
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _accountController.dispose();
+    _introController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_sending || !(_formKey.currentState?.validate() ?? false)) return;
+    _sending = true;
+    try {
+      await _profileViewModel.modifyProfile(
+        accountName: _accountController.text,
+        intro: _introController.text,
+      );
+      if (mounted) Get.back();
+      showMsgPopup(msg: "프로필을 수정했습니다.", space: 0.4);
+    } on DioException catch (e) {
+      showErrorPopup(errorMessage(e, "프로필을 수정하지 못했습니다."));
+    } finally {
+      _sending = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    return Dialog(
       insetPadding: EdgeInsets.all(0),
       child: Container(
         padding: EdgeInsets.all(16),
@@ -23,174 +62,48 @@ void showProfileModifyDialog(BuildContext context) {
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
         ),
-        width: width * 0.9,
-        height: height * 0.45,
+        width: screen.width * 0.9,
+        height: screen.height * 0.45,
         child: SingleChildScrollView(
           child: Form(
-            key: formKey,
+            key: _formKey,
             child: Column(
               children: [
                 TextFormField(
-                  controller: accountEditController,
-                  style:
-                      TextStyle(fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
+                  controller: _accountController,
+                  style: _textStyle,
                   keyboardType: TextInputType.name,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Color.fromRGBO(217, 217, 217, 0.19),
-                    errorMaxLines: 2,
-                    errorBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.red),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.grey, width: 1),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    border: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.grey, width: 1),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    hintStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black,
-                    ),
-                    labelStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey,
-                    ),
-                    errorStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.red,
-                    ),
-                    labelText: "별칭 수정",
-                    hintText: "",
+                  decoration: getCustomInputDecoration(
+                    label: "별칭 수정",
+                    borderRadius: BorderRadius.circular(25),
                   ),
-                  onChanged: (String? val) {
-                    profileViewModel.newAccount = val ?? "";
-                  },
-                  validator: (val) {
-                    if (val?.isEmpty ?? true) {
-                      return "수정할 별칭을 작성해주세요";
-                    }
-                    return null;
-                  },
+                  validator: accountValidator,
                 ),
-                SizedBox(
-                  height: height * 0.01,
-                ),
+                SizedBox(height: screen.height * 0.01),
                 TextFormField(
-                  controller: introEditController,
+                  controller: _introController,
                   maxLines: 8,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w600,
+                  style: _textStyle,
+                  keyboardType: TextInputType.multiline,
+                  decoration: getCustomInputDecoration(
+                    label: "한줄 소개 수정",
+                    borderRadius: BorderRadius.circular(25),
                   ),
-                  keyboardType: TextInputType.name,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Color.fromRGBO(217, 217, 217, 0.19),
-                    errorMaxLines: 2,
-                    errorBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.red),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.grey, width: 1),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    border: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.grey, width: 1),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    hintStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black,
-                    ),
-                    labelStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey,
-                    ),
-                    errorStyle: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.red,
-                    ),
-                    labelText: "한줄 소개 수정",
-                    hintText: "",
-                  ),
-                  onChanged: (String? val) {
-                    profileViewModel.newIntro = val ?? "";
-                  },
-                  validator: (val) {
-                    if (val?.isEmpty ?? true) {
-                      return "한 줄 소개 내용을 작성해주세요";
-                    }
-                    return null;
-                  },
+                  validator: introValidator,
                 ),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Expanded(
-                      child: Container(
-                        height: height * 0.08,
-                        margin: const EdgeInsets.all(8),
-                        padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-                        child: FloatingActionButton(
-                          heroTag: "adapt",
-                          onPressed: () {
-                            if (formKey.currentState?.validate() ?? false) {
-                              UserManagerApi().modifyUserInfo();
-                            }
-                          },
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                          backgroundColor: AppConfig.mainColor,
-                          child: Text(
-                            "적용",
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontFamily: "NotoSansKR",
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white),
-                          ),
-                        ),
-                      ),
+                    _getButton(
+                      text: "적용",
+                      color: AppConfig.mainColor,
+                      height: screen.height * 0.08,
+                      onPressed: _submit,
                     ),
-                    Expanded(
-                      child: Container(
-                        height: height * 0.08,
-                        margin: const EdgeInsets.all(8),
-                        padding: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
-                        child: FloatingActionButton(
-                          heroTag: "back",
-                          onPressed: () {
-                            Get.back();
-                          },
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                          backgroundColor: Colors.red,
-                          child: Text(
-                            "취소",
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontFamily: "NotoSansKR",
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white),
-                          ),
-                        ),
-                      ),
+                    _getButton(
+                      text: "취소",
+                      color: Colors.red,
+                      height: screen.height * 0.08,
+                      onPressed: () => Get.back(),
                     ),
                   ],
                 ),
@@ -199,6 +112,34 @@ void showProfileModifyDialog(BuildContext context) {
           ),
         ),
       ),
-    ),
+    );
+  }
+
+  Widget _getButton({
+    required String text,
+    required Color color,
+    required double height,
+    required VoidCallback onPressed,
+  }) {
+    return Expanded(
+      child: Container(
+        height: height,
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(8),
+        child: FloatingActionButton(
+          heroTag: null,
+          onPressed: onPressed,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+          backgroundColor: color,
+          child: Text(text, style: _textStyle.copyWith(color: Colors.white)),
+        ),
+      ),
+    );
+  }
+
+  static const _textStyle = TextStyle(
+    fontSize: 12,
+    fontFamily: "NotoSansKR",
+    fontWeight: FontWeight.w600,
   );
 }

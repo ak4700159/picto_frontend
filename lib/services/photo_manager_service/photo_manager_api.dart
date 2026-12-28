@@ -1,137 +1,76 @@
 import 'package:dio/dio.dart';
 import 'package:picto_frontend/models/photo.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/auth_session.dart';
 
-import '../../config/app_config.dart';
-import '../http_interceptor.dart';
-
+/// 사진 조회, 좋아요, 조회수 서버. 실패하면 DioException을 던진다.
 class PhotoManagerApi {
   PhotoManagerApi._();
 
   static final PhotoManagerApi _handler = PhotoManagerApi._();
 
-  factory PhotoManagerApi() {
-    return _handler;
+  factory PhotoManagerApi() => _handler;
+
+  final _dio = createPictoDio();
+  static const _path = "/photo-manager/photos";
+
+  int? get _userId => AuthSession().ownerId;
+
+  Future<List<Photo>> _getPhotos(String path, Map<String, dynamic> request) async {
+    final response = await _dio.get(path, data: {"senderId": _userId, ...request});
+    return (response.data as List).map((json) => Photo.fromJson(json)).toList();
   }
 
-  final String baseUrl = "${AppConfig.httpUrl}:8083/photo-manager";
-  Dio dio = Dio(
-    BaseOptions(
-        connectTimeout: const Duration(milliseconds: 10000),
-        contentType: Headers.jsonContentType,
-        receiveTimeout: const Duration(milliseconds: 10000)),
-  )..interceptors.add(CustomInterceptor());
+  // 반경 5km 안의 사진 조회
+  Future<List<Photo>> getAroundPhotos() => _getPhotos("$_path/around", {});
 
-  // 반경 3km 내 주변 사진 조회
-  Future<List<Photo>> getAroundPhotos() async {
-    String hostUrl = "$baseUrl/photos/around";
-    try {
-      final response = await dio.get(hostUrl, data: {"senderId": UserManagerApi().ownerId});
-      List<dynamic> photos = response.data;
-      return photos.map((json) => Photo.fromJson(json)).toList();
-    } on DioException catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return <Photo>[];
-  }
+  // 지역(locationType: large, middle, small)마다 인기 사진을 count장씩 조회
+  Future<List<Photo>> getRepresentative({required String locationType, required int count}) =>
+      _getPhotos("$_path/representative", {"locationType": locationType, "count": count});
 
-  // 지역별 대표 사진 조회
-  Future<List<Photo>> getRepresentative(
-      {String? eventType, String? locationType, String? locationName, required int count}) async {
-    String hostUrl = "$baseUrl/photos/representative";
-    try {
-      final response = await dio.get(hostUrl, data: {
-        "senderId": UserManagerApi().ownerId,
-        "eventType": eventType,
-        "locationType": locationType,
+  // 한 지역의 사진을 무작위로 조회
+  Future<List<Photo>> getRandomPhotosByLocation({
+    required String locationName,
+    required int count,
+  }) =>
+      _getPhotos("$_path/representative", {
+        "eventType": "random",
         "locationName": locationName,
         "count": count,
       });
-      List<dynamic> photos = response.data;
-      return photos.map((json) => Photo.fromJson(json)).toList();
-    } on DioException catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return <Photo>[];
-  }
 
-  // 사진 조회
+  // 사진 한 장 조회. 삭제되었거나 볼 수 없는 사진이면 null
   Future<Photo?> getPhoto({required int photoId}) async {
-    String hostUrl = "$baseUrl/photos";
-    try {
-      final response = await dio
-          .get(hostUrl, data: {"senderId": UserManagerApi().ownerId, "eventType": "photo", "eventTypeId": photoId});
-      List<dynamic> photo = response.data;
-      return Photo.fromJson(photo[0]);
-    } catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return null;
+    final photos = await _getPhotos(_path, {"eventType": "photo", "eventTypeId": photoId});
+    return photos.isEmpty ? null : photos.first;
   }
 
-  // 좋아요 누른 사진 전체 조회
+  // 좋아요 누른 사진 전체 조회. 한 장을 못 불러와도 나머지는 보여준다.
   Future<List<Photo>> getLikePhotos() async {
-    List<Photo> photos = [];
-    try {
-      final response = await dio.get("$baseUrl/photos/likes", queryParameters: {"userId": UserManagerApi().ownerId});
-      List<dynamic> data = response.data;
-      for (int photoId in data) {
-        Photo? photo = await getPhoto(photoId: photoId);
-        if (photo != null) {
-          photos.add(photo);
-        }
+    final response = await _dio.get("$_path/likes", queryParameters: {"userId": _userId});
+    final photos = await Future.wait((response.data as List).map((photoId) async {
+      try {
+        return await getPhoto(photoId: photoId);
+      } on DioException {
+        return null;
       }
-    } catch (e) {
-      showErrorPopup(e.toString());
-      return [];
-    }
-    return photos;
+    }));
+    return photos.nonNulls.toList();
   }
 
-  // 좋아요
-  Future<bool> clickLike({required int photoId}) async {
-    try {
-      final result = await dio.post("$baseUrl/photos/like", data: {
-        "userId": UserManagerApi().ownerId,
-        "photoId": photoId,
-      });
-      return true;
-    } catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return false;
+  // 좋아요 누르기. 이미 눌렀으면 취소된다.
+  Future<void> clickLike({required int photoId}) async {
+    await _dio.post("$_path/like", data: {"userId": _userId, "photoId": photoId});
   }
 
-// 특정 사진 좋아요 여부 확인
+  // 좋아요를 눌렀는지 확인
   Future<bool> checkPhotoLike({required int photoId}) async {
-    try {
-      final result = await dio.get("$baseUrl/photos/like", data: {
-        "userId": UserManagerApi().ownerId,
-        "photoId": photoId,
-      });
-      print("[INFO] photo is clicked : ${result.data}");
-      return result.data;
-    } catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return false;
+    final response = await _dio.get("$_path/like", data: {"userId": _userId, "photoId": photoId});
+    return response.data;
   }
 
-  Future<List<Photo>> getRandomPhotosByLocation(
-      {required String locationName, required int count, required String eventType}) async {
-    try {
-      final response = await dio.get("$baseUrl/photos/representative", data: {
-        "senderId": UserManagerApi().ownerId,
-        "eventType": eventType,
-        "locationName": locationName,
-        "count": count,
-      });
-      List<dynamic> photos = response.data;
-      return photos.map((json) => Photo.fromJson(json)).toList();
-    } on DioException catch (e) {
-      showErrorPopup(e.toString());
-    }
-    return <Photo>[];
+  // 조회수 올리기
+  Future<void> addView({required int photoId}) async {
+    await _dio.post("$_path/view", data: {"userId": _userId, "photoId": photoId});
   }
 }

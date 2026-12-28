@@ -65,7 +65,6 @@ class ChatbotBubble extends StatelessWidget {
 
   // 내가 보낸 채팅
   Widget _getIsMeWidget(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
     final width = MediaQuery.sizeOf(context).width;
 
     return Row(
@@ -89,7 +88,7 @@ class ChatbotBubble extends StatelessWidget {
                               child: GestureDetector(
                                 onTap: () {
                                   if (image.photoId != null) {
-                                    chatbotViewModel.selectOtherPhoto(image.photoId!, image.data);
+                                    chatbotViewModel.selectOtherPhoto(image.photoId!);
                                   }
                                 },
                                 child: SizedBox(
@@ -145,24 +144,12 @@ class ChatbotBubble extends StatelessWidget {
 
   // 분석 프롬프트
   Widget _getAnalysisWidget(BuildContext context) {
-    if (!msg.content.contains("=== 촬영 가이드라인 ===")) {
-      return _getIntroWidget(context, "프롬프트를 다시 작성해주세요");
+    final parts = msg.content.split("=== 촬영 가이드라인 ===");
+    if (parts.length < 2) {
+      return _getIntroWidget(context, msg.content);
     }
-    String analysisMsg = msg.content.substring(0, msg.content.indexOf("=== 촬영 가이드라인 ===") - 2);
-    analysisMsg = analysisMsg.split('\n').sublist(2).join('\n');
-    analysisMsg = convertNaturalKorean(analysisMsg);
-    String guideMsg = msg.content
-        .substring(msg.content.indexOf("=== 촬영 가이드라인 ===") + "=== 촬영 가이드라인 ===".length + 1);
-    // // 줄 단위로 나누고 상위 4줄 제거
-    // List<String> lines = guideMsg.split('\n');
-    // if (lines.length > 4) {
-    //   lines = lines.sublist(2); // 상위 4줄 제거
-    // } else {
-    //   lines = []; // 전체가 4줄 이하라면 빈 리스트
-    // }
-    // // 다시 문자열로 합치기
-    // String trimmedGuideMsg = lines.join('\n');
-    String trimmedGuideMsg = convertNaturalKorean(guideMsg);
+    String analysisMsg = convertNaturalKorean(parts[0].trimRight().split('\n').skip(2).join('\n'));
+    String guideMsg = convertNaturalKorean(parts[1].trim());
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,7 +186,7 @@ class ChatbotBubble extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4.0, bottom: 16.0),
                 child: TextButton(
                   onPressed: () {
-                    showGuidePopup(trimmedGuideMsg);
+                    showGuidePopup(guideMsg);
                   },
                   style: TextButton.styleFrom(
                     shadowColor: Colors.grey,
@@ -259,7 +246,7 @@ class ChatbotBubble extends StatelessWidget {
                                 child: GestureDetector(
                                   onTap: () {
                                     if (image.photoId != null) {
-                                      chatbotViewModel.selectOtherPhoto(image.photoId!, image.data);
+                                      chatbotViewModel.selectOtherPhoto(image.photoId!);
                                     }
                                   },
                                   child: SizedBox(
@@ -315,7 +302,7 @@ class ChatbotBubble extends StatelessWidget {
   Widget _getCompareWidget(BuildContext context) {
     List<String> blocks = msg.content.split('\n\n');
     if (blocks.length < 3) {
-      return _getIntroWidget(context, "프롬프트를 다시 작성해주세요");
+      return _getIntroWidget(context, msg.content);
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,9 +373,8 @@ class ChatbotBubble extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     child: GestureDetector(
                       onTap: () {
-                        // 이게 문제
                         if (image.photoId != null) {
-                          chatbotViewModel.selectOtherPhoto(image.photoId!, image.data);
+                          chatbotViewModel.selectOtherPhoto(image.photoId!);
                         }
                       },
                       child: SizedBox(
@@ -404,7 +390,7 @@ class ChatbotBubble extends StatelessWidget {
                   SizedBox(
                     width: MediaQuery.sizeOf(context).width * 0.8,
                     child: Text(
-                      image.content ?? "전달 안됨",
+                      image.content ?? "",
                       maxLines: 2,
                       style: TextStyle(
                         fontFamily: "NotoSansKR",
@@ -435,7 +421,7 @@ class ChatbotBubble extends StatelessWidget {
     return lines.sublist(1).join('\n'); // 첫 줄 제외하고 다시 합침
   }
 
-  // 필토리 로고
+  // 픽토리 로고
   Widget _getPictory() {
     return Padding(
       padding: const EdgeInsets.all(8.0),
@@ -464,86 +450,55 @@ class ChatbotBubble extends StatelessWidget {
     );
   }
 
+  // 비교한 두 사진과 각각의 설명
   List<Widget> _getCompareWidgetList(BuildContext context) {
-    List<String> blocks = msg.content.split('\n\n');
-    String firstImage = _trimBlock(blocks[0]);
-    String secondImage = _trimBlock(blocks[1]);
-    List<Widget> resultWidgets = preMsg!.images
-        .map(
-          (image) => Padding(
-            padding: const EdgeInsets.only(left: 8.0, top: 8.0),
-            child: Column(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: GestureDetector(
-                    onTap: () {
-                      chatbotViewModel.selectMyPhoto(image.data);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        boxShadow: [
-                          // BoxShadow(offset: Offset(3, 3), color: Colors.grey, blurRadius: 20, spreadRadius: 20),
-                        ],
-                      ),
-                      width: MediaQuery.sizeOf(context).width * 0.6,
-                      height: MediaQuery.sizeOf(context).width * 0.6,
-                      child: Image.memory(
-                        image.data,
-                        fit: BoxFit.cover,
+    final width = MediaQuery.sizeOf(context).width * 0.6;
+    final blocks = msg.content.split('\n\n');
+    final images = preMsg?.images ?? [];
+    return [
+      for (int i = 0; i < images.length && i < 2; i++)
+        Padding(
+          padding: const EdgeInsets.only(left: 8.0, top: 8.0),
+          child: Column(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: GestureDetector(
+                  onTap: () {
+                    Get.toNamed('/comfyui/photo', arguments: {"data": images[i].data});
+                  },
+                  child: Container(
+                    color: Colors.white,
+                    width: width,
+                    height: width,
+                    child: Image.memory(images[i].data, fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: width,
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Text(
+                      convertNaturalKorean(_trimBlock(blocks[i])),
+                      style: TextStyle(
+                        wordSpacing: 2,
+                        letterSpacing: 0.5,
+                        fontSize: 12,
+                        color: Colors.black,
+                        fontFamily: "NotoSansKR",
+                        fontWeight: FontWeight.w300,
                       ),
                     ),
                   ),
                 ),
-                if (preMsg!.images.indexOf(image) == 0)
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.6,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Text(
-                          convertNaturalKorean(secondImage),
-                          style: TextStyle(
-                            wordSpacing: 2,
-                            letterSpacing: 0.5,
-                            fontSize: 12,
-                            color: Colors.black,
-                            fontFamily: "NotoSansKR",
-                            fontWeight: FontWeight.w300,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (preMsg!.images.indexOf(image) == 1)
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.6,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Text(
-                          convertNaturalKorean(secondImage),
-                          style: TextStyle(
-                            wordSpacing: 2,
-                            letterSpacing: 0.5,
-                            fontSize: 12,
-                            color: Colors.black,
-                            fontFamily: "NotoSansKR",
-                            fontWeight: FontWeight.w300,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
-        )
-        .toList();
-    return resultWidgets;
+        ),
+    ];
   }
 
   RichText _buildStyledTextByStructure(String guideMsg) {
@@ -562,7 +517,11 @@ class ChatbotBubble extends StatelessWidget {
 
       // 줄 스타일 결정
       final TextStyle style = TextStyle(
-        fontSize: nextLineBold ?  lines.length - 1 == i ? 13 : 14 : 12,
+        fontSize: nextLineBold
+            ? lines.length - 1 == i
+                ? 13
+                : 14
+            : 12,
         fontWeight: nextLineBold ? FontWeight.w500 : FontWeight.w300,
         color: Colors.white,
         fontFamily: "NotoSansKR",

@@ -1,140 +1,94 @@
 import 'dart:collection';
+
 import 'package:get/get.dart';
-import 'package:picto_frontend/screens/calendar/picto_calendar.dart';
+import 'package:picto_frontend/screens/calendar/calendar_event.dart';
+import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-import 'calendar_event.dart';
-
 class CalendarViewModel extends GetxController {
-  // 캘린더에 필요한 전체 데이터셋
-  // 여기서 중요한 건 사진 데이터를 바로 다운로드 하지말것?
-  Rxn<LinkedHashMap> events = Rxn<LinkedHashMap<DateTime, List<CalendarEvent>>>();
+  static final DateTime firstDay = DateTime(2001, 1, 1);
+  static final DateTime lastDay = DateTime(DateTime.now().year + 1, 12, 31);
 
-  // 선택된
-  RxList<CalendarEvent> selectedEvents = <CalendarEvent>[].obs;
-  final kToday = DateTime.now();
-  final kFirstDay = DateTime(2001, 1, 1);
-  final kLastDay = DateTime(2030, 1, 1);
+  // 날짜 -> 그날 저장한 사진
+  final Rx<LinkedHashMap<DateTime, List<CalendarEvent>>> _events = Rx(_emptyEvents());
 
-  CalendarFormat calendarFormat = CalendarFormat.month;
-  Rxn<RangeSelectionMode> rangeSelectionMode =
-      Rxn(); // Can be toggled on/off by longpressing a date
-  Rxn<DateTime> focusedDay = Rxn();
-  Rxn<DateTime?> selectedDay = Rxn();
-  RxSet<DateTime> selectedDays = RxSet(LinkedHashSet<DateTime>(
-    equals: isSameDay,
-    hashCode: getHashCode,
-  ));
-  Rxn<DateTime?> rangeStart = Rxn();
-  Rxn<DateTime?> rangeEnd = Rxn();
+  // 선택한 날짜의 사진
+  final RxList<CalendarEvent> selectedEvents = <CalendarEvent>[].obs;
 
-  @override
-  void onInit() {
-    super.onInit();
-    focusedDay.value = DateTime.now();
-    events.value = LinkedHashMap<DateTime, List<CalendarEvent>>(
-      equals: isSameDay,
-      hashCode: getHashCode,
-    );
+  final Rx<DateTime> focusedDay = DateTime.now().obs;
+  final Rxn<DateTime> selectedDay = Rxn();
+  final Rxn<DateTime> rangeStart = Rxn();
+  final Rxn<DateTime> rangeEnd = Rxn();
 
-    // final now = DateTime.now();
-    // final rand = Random();
-    // for (int i = 0; i < 200; i++) {
-    //   final offset = rand.nextInt(61) - 30; // -30 ~ +30
-    //   final date = DateTime(now.year, now.month, now.day + offset);
-    //
-    //   // 동일 날짜에 여러 이벤트를 넣기 위해 리스트 병합
-    //   events.value!.putIfAbsent(date, () => <CalendarEvent>[]);
-    //   events.value![date]!.add(CalendarEvent(
-    //     photoId: i,
-    //     folderId: rand.nextInt(5),
-    //     folderNames: ["Folder ${rand.nextInt(5)}"],
-    //     ownerId: rand.nextInt(100),
-    //     accountName: "user$i",
-    //     uploadTime: DateTime.now().millisecondsSinceEpoch,
-    //     location: "위치 ${rand.nextInt(10)}",
-    //   ));
-    // }
-    rangeSelectionMode.value = RangeSelectionMode.toggledOff;
+  // 날짜를 길게 누르면 기간을 고를 수 있다.
+  final Rx<RangeSelectionMode> rangeSelectionMode = RangeSelectionMode.toggledOff.obs;
+
+  static LinkedHashMap<DateTime, List<CalendarEvent>> _emptyEvents() => LinkedHashMap(
+        equals: isSameDay,
+        hashCode: (day) => day.day * 1000000 + day.month * 10000 + day.year,
+      );
+
+  // 모든 폴더의 사진을 날짜별로 묶는다.
+  Future<void> loadEvents() async {
+    final events = _emptyEvents();
+    for (final event in await Get.find<FolderViewModel>().convertCalendarEvent()) {
+      final day = DateTime.fromMillisecondsSinceEpoch(event.uploadTime);
+      events.putIfAbsent(day, () => []).add(event);
+    }
+    _events.value = events;
+    _updateSelectedEvents();
   }
-
-  bool get canClearSelection =>
-      selectedDays.isNotEmpty || rangeStart.value != null || rangeEnd.value != null;
 
   // 해당 일자의 사진 조회
-  List<CalendarEvent> getEventsForDay(DateTime day) {
-    return events.value?[day] ?? [];
-  }
+  List<CalendarEvent> getEventsForDay(DateTime day) => _events.value[day] ?? [];
 
-  // 기간 동안의 사진 조회
-  List<CalendarEvent> _getEventsForDays(Iterable<DateTime> days) {
-    return [
-      for (final d in days) ...getEventsForDay(d),
-    ];
-  }
-
-  // 시작날짜 ~ 종료날짜 -> 일 단위로 검색해 사진 조회
-  List<CalendarEvent> _getEventsForRange(DateTime start, DateTime end) {
-    final days = daysInRange(start, end);
-    return _getEventsForDays(days);
-  }
-
-  // 특정 날만 선택(캘린더 이벤트)
+  // 날짜 하나를 선택
   void onDaySelected(DateTime newSelectedDay, DateTime newFocusedDay) {
-    print("select day");
-    if (isSameDay(selectedDay.value, newSelectedDay)) {
-      // 이미 선택된 날짜를 다시 누르면 해제
-      // selectedDay.value = null;
-      // selectedEvents.value = [];
-    } else {
-      selectedDay.value = newSelectedDay;
-      selectedEvents.value = getEventsForDay(newSelectedDay);
-    }
+    selectedDay.value = newSelectedDay;
     focusedDay.value = newFocusedDay;
     rangeStart.value = null;
     rangeEnd.value = null;
     rangeSelectionMode.value = RangeSelectionMode.toggledOff;
+    _updateSelectedEvents();
   }
 
-  // 범위로 날짜 선택(캘린더 이벤트)
-  void onRangeSelected(DateTime? start, DateTime? end, DateTime focusedNewDay) {
-    print("select range");
-    focusedDay.value = focusedNewDay;
+  // 기간을 선택
+  void onRangeSelected(DateTime? start, DateTime? end, DateTime newFocusedDay) {
+    selectedDay.value = null;
+    focusedDay.value = newFocusedDay;
     rangeStart.value = start;
     rangeEnd.value = end;
-    selectedDays.clear();
-    if(rangeSelectionMode.value == RangeSelectionMode.toggledOn) {
-      rangeSelectionMode.value = RangeSelectionMode.toggledOff;
-    } else {
-      rangeSelectionMode.value = RangeSelectionMode.toggledOn;
-    }
-
-    if (start != null && end != null) {
-      selectedEvents.value = _getEventsForRange(start, end);
-    } else if (start != null) {
-      selectedEvents.value = getEventsForDay(start);
-    } else if (end != null) {
-      selectedEvents.value = getEventsForDay(end);
-    }
+    // 끝나는 날까지 고르면 다시 하루씩 고르는 상태로 돌아간다.
+    rangeSelectionMode.value =
+        end == null ? RangeSelectionMode.toggledOn : RangeSelectionMode.toggledOff;
+    _updateSelectedEvents();
   }
 
-  // 달력 데이터 초기화
-  Future<void> buildCalendarEventMap(List<CalendarEvent> notOrderedEvents) async {
-    final grouped = LinkedHashMap<DateTime, List<CalendarEvent>>(
-      equals: isSameDay,
-      hashCode: getHashCode,
-    );
-
-    for (final event in notOrderedEvents) {
-      final date = DateTime(
-        DateTime.fromMillisecondsSinceEpoch(event.uploadTime).year,
-        DateTime.fromMillisecondsSinceEpoch(event.uploadTime).month,
-        DateTime.fromMillisecondsSinceEpoch(event.uploadTime).day,
-      );
-
-      grouped.putIfAbsent(date, () => []);
-      grouped[date]!.add(event);
+  void _updateSelectedEvents() {
+    final start = rangeStart.value ?? selectedDay.value;
+    if (start == null) {
+      selectedEvents.clear();
+      return;
     }
-    events.value = grouped;
+    final end = rangeEnd.value ?? start;
+    selectedEvents.assignAll([
+      for (int i = 0; i <= end.difference(start).inDays; i++)
+        ...getEventsForDay(DateTime.utc(start.year, start.month, start.day + i)),
+    ]);
+  }
+
+  // 로그아웃하면 이전 계정의 사진을 비운다.
+  void clear() {
+    _events.value = _emptyEvents();
+    selectedEvents.clear();
+  }
+
+  // 삭제한 사진을 캘린더에서 뺀다.
+  void removePhoto(int photoId) {
+    for (final events in _events.value.values) {
+      events.removeWhere((event) => event.photoId == photoId);
+    }
+    _events.refresh();
+    _updateSelectedEvents();
   }
 }

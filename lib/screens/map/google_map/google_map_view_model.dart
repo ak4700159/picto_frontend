@@ -1,407 +1,323 @@
 import 'dart:async';
+
 import 'package:custom_info_window/custom_info_window.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/config/user_config.dart';
+import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
-import 'package:picto_frontend/screens/map/google_map/cluster/picto_cluster_item.dart';
-import 'package:picto_frontend/services/session_scheduler_service/session_socket.dart';
+import 'package:picto_frontend/screens/map/google_map/cluster/picto_cluster_manager.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/marker_widget.dart';
+import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
+import 'package:picto_frontend/utils/distance.dart';
+import 'package:picto_frontend/utils/popup.dart';
 import 'package:widget_to_marker/widget_to_marker.dart';
 
-import '../../../models/folder.dart';
-import '../../../utils/distance.dart';
-import 'cluster/picto_cluster_manager.dart';
-import 'marker/marker_converter.dart';
-import 'marker/animated_marker_widget.dart';
-import 'marker/picto_marker.dart';
-
 class GoogleMapViewModel extends GetxController {
-  // ChatGPT 방안 completer 사용하지 말고 GoogleMapController 직접 관리
-  GoogleMapController? _googleMapController;
-  RxDouble currentLat = 0.0.obs;
-  RxDouble currentLng = 0.0.obs;
-  RxDouble currentZoom = 0.0.obs;
-  late LatLngBounds screenBounds;
-  late LatLng currentScreenCenterLatLng;
-  RxDouble currentScreenCenterLat = 0.0.obs;
-  RxDouble currentScreenCenterLng = 0.0.obs;
-  RxBool isCurrentPosInScreen = true.obs;
-  bool needUpdate = false;
-  String currentStep = "";
-  final MarkerConverter _converter = MarkerConverter();
+  // 현재 위치를 모를 때 지도를 여는 곳(서울시청)
+  static const LatLng _defaultPosition = LatLng(37.5666, 126.9784);
 
-  // 사진 공유 스트림(서버로부터만 전달받음)
-  StreamSubscription<Position>? _positionStreamSubscription;
+  // 화면 중심이 이만큼(m) 움직이면 사진을 다시 불러온다.
+  static const double _reloadDistance = 500;
+
+  // 내 주변 사진을 보여주는 반경(m)
+  static const double aroundRadius = 5000;
 
   // 마커 클릭 시 커스텀 위젯 컨트롤러
   final CustomInfoWindowController customInfoWindowController = CustomInfoWindowController();
-  late String mapStyleString;
-  late CameraPosition currentCameraPos;
+  final PictoClusterManager _clusterManager = PictoClusterManager();
+  GoogleMapController? _googleMapController;
+  StreamSubscription<Position>? _positionStreamSubscription;
+  String? mapStyle;
 
-  // 지역대표 사진(줌에 따라 변화)
-  // small[2~7], middle[7~12], large[12~17]
-  // 단계 [large:도/특별시/광역시] ? [middle:시/군/구] ? [small:읍/면/동]
-  Map<String, Set<PictoMarker>> representativePhotos = {
-    "small": <PictoMarker>{},
-    "middle": <PictoMarker>{},
-    "large": <PictoMarker>{},
-  };
+  // 현재 위치. 위치 권한이 없거나 아직 찾지 못했으면 null
+  final Rxn<LatLng> currentPosition = Rxn<LatLng>();
 
-  // 3km 이내 주변 사진(small)
-  Set<PictoMarker> aroundPhotos = <PictoMarker>{};
+  LatLng get positionOrDefault => currentPosition.value ?? _defaultPosition;
 
-  // 내 사진(middle)
-  Set<PictoMarker> myPhotos = <PictoMarker>{};
+  // 지도가 보고 있는 곳
+  late CameraPosition currentCameraPos = CameraPosition(target: positionOrDefault, zoom: 14);
 
-  // 공유폴더 사진(middle)
-  Set<PictoMarker> folderPhotos = <PictoMarker>{};
+  // 사진을 마지막으로 불러온 곳
+  CameraPosition? _loadedCameraPos;
 
-  // 지도에 반영되는 주요 구성
-  RxSet<PictoMarker> currentPictoMarkers = <PictoMarker>{}.obs;
-  RxSet<Marker> currentMarkers = <Marker>{}.obs;
-  RxSet<Circle> circles = <Circle>{}.obs;
+  // 서버에서 받은 사진
+  Set<PictoMarker> _aroundPhotos = {};
+  final Map<String, Set<PictoMarker>> _representativePhotos = {};
 
-  // 사용자 현재 위치 마커(small)
-  late Marker userMarker;
+  // 지도에 보이는 마커
+  final RxSet<Marker> currentMarkers = <Marker>{}.obs;
+  BitmapDescriptor? _userIcon;
 
-  // 클러스터 매니저
-  PictoClusterManager pictoCluster = PictoClusterManager();
+  // 늦게 끝난 이전 요청이 새 결과를 덮어쓰지 않도록 요청마다 번호를 매긴다.
+  int _lastLoad = 0;
+  int _lastShow = 0;
 
-  @override
-  void onInit() async {
-    // 지도 양식 로딩
-    rootBundle.loadString('assets/map_styles/map_style.json').then((string) {
-      mapStyleString = string;
-    });
-    // 사용자 마커 생성
-    userMarker = await _buildUserMarker();
-    super.onInit();
+  /// 확대한 정도에 따라 대표 사진을 뽑는 지역의 크기가 달라진다.
+  /// large: 도/특별시/광역시, middle: 시/군/구, small: 읍/면/동
+  String get currentStep {
+    if (currentCameraPos.zoom < 7) return "large";
+    if (currentCameraPos.zoom < 12) return "middle";
+    return "small";
+  }
+
+  // 내 위치 근처를 확대해서 보고 있으면 대표 사진 대신 내 주변 사진을 보여준다.
+  bool get _showsAroundPhotos {
+    final position = currentPosition.value;
+    return currentStep == "small" &&
+        position != null &&
+        distance(currentCameraPos.target, position) < aroundRadius;
   }
 
   @override
-  void dispose() {
-    // TODO: implement dispose
-    _googleMapController?.dispose();
+  void onInit() {
+    super.onInit();
+    rootBundle.loadString('assets/map_styles/map_style.json').then((style) => mapStyle = style);
+  }
+
+  @override
+  void onClose() {
     _positionStreamSubscription?.cancel();
     customInfoWindowController.dispose();
-    super.dispose();
+    super.onClose();
   }
 
-  // 화면 이동할 때마다 호출되는 함수
-  void onCameraMove(CameraPosition pos) async {
-    // 몇 배율 변화까지 허용
-    const double zoomThreshold = 0.5;
-    // m 이동 기준
-    const double centerDistanceThreshold = 500;
-    pictoCluster.manager.onCameraMove(pos);
-    customInfoWindowController.onCameraMove!();
-    // 화면 줌 정보
-    currentCameraPos = pos;
-    currentZoom.value = pos.zoom;
+  // ---------- 현재 위치 ----------
 
-    // 화면 중앙 정보 로딩
+  /// 현재 위치를 찾고, 위치가 바뀔 때마다 지도에 반영한다.
+  /// 위치를 쓸 수 없으면 아무 일도 하지 않으므로 지도는 기본 위치에서 열린다.
+  Future<void> startLocationTracking() async {
+    if (_positionStreamSubscription != null) return;
     try {
-      screenBounds = await _googleMapController!.getVisibleRegion();
-      currentScreenCenterLat.value =
-          (screenBounds.northeast.latitude + screenBounds.southwest.latitude) / 2;
-      currentScreenCenterLng.value =
-          (screenBounds.northeast.longitude + screenBounds.southwest.longitude) / 2;
-      final newLatLng = LatLng(currentScreenCenterLat.value, currentScreenCenterLng.value);
-      final currentPos = LatLng(currentLat.value, currentLng.value);
-
-      // small[2~7], middle[7~12], large[12~17]
-      // 단계 [large:도/특별시/광역시] ? [middle:시/군/구] ? [small:읍/면/동]
-      if (pos.zoom >= 2 && pos.zoom < 7) {
-        currentStep = "large";
-        isCurrentPosInScreen.value = _isPointInsideBounds(currentPos, screenBounds);
-        if ((currentZoom.value - pos.zoom).abs() > zoomThreshold ||
-            distance(currentScreenCenterLatLng, newLatLng) > centerDistanceThreshold) {
-          needUpdate = true;
-        }
-      } else if (pos.zoom >= 7 && pos.zoom < 12) {
-        currentStep = "middle";
-        isCurrentPosInScreen.value = _isPointInsideBounds(currentPos, screenBounds);
-        if ((currentZoom.value - pos.zoom).abs() > zoomThreshold ||
-            distance(currentScreenCenterLatLng, newLatLng) > centerDistanceThreshold) {
-          needUpdate = true;
-        }
-        // 화면 안에 있을 경우 주변 사진만 보여준다.
-      } else {
-        currentStep = "small";
-        isCurrentPosInScreen.value = _isPointInsideBounds(currentPos, screenBounds);
-        if ((currentZoom.value - pos.zoom).abs() > zoomThreshold ||
-            distance(currentScreenCenterLatLng, newLatLng) > centerDistanceThreshold) {
-          needUpdate = true;
-        }
-      }
-    } catch (e) {
-      print("[ERROR] acquired screen location fail ${e.toString()}");
+      if (!await _canUseLocation()) return;
+      final position = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(timeLimit: Duration(seconds: 10)),
+          );
+      _onPositionChanged(position);
+    } catch (_) {
+      // 아직 위치를 찾지 못한 경우. 찾는 대로 아래 구독으로 받는다.
     }
+    _positionStreamSubscription = Geolocator.getPositionStream().listen(
+      _onPositionChanged,
+      onError: (_) {}, // 위치 기능을 끄면 마지막 위치를 그대로 쓴다.
+    );
   }
 
-  // 카메라 이동이 끝났을 때 호출
-  void onCameraIdle() {
-    if (needUpdate) {
-      _updateAllMarker();
-      needUpdate = false;
+  Future<bool> _canUseLocation() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
     }
+    return permission == LocationPermission.always || permission == LocationPermission.whileInUse;
   }
 
-  // 지도에 탭하면 보기창 없애기
-  void onTap(position) {
-    customInfoWindowController.hideInfoWindow!();
-  }
-
-  // 지도가 새롭게 생성될 때 호출
-  void setController(GoogleMapController controller) async {
-    try {
-      pictoCluster.initClusterManager();
-      _googleMapController = controller;
-      customInfoWindowController.googleMapController = controller;
-      LatLngBounds bounds = await controller.getVisibleRegion();
-      currentScreenCenterLat.value = (bounds.northeast.latitude + bounds.southwest.latitude) / 2;
-      currentScreenCenterLng.value = (bounds.northeast.longitude + bounds.southwest.longitude) / 2;
-      pictoCluster.manager.setMapId(controller.mapId);
-      pictoCluster.manager
-          .setItems(currentPictoMarkers.map((p) => PictoItem(pictoMarker: p)).toList());
-      Get.find<SessionSocket>().connectWebSocket();
-    } catch (e) {
-      print("[ERROR] : controller comfyui error");
-    }
+  void _onPositionChanged(Position position) {
+    final isFirst = currentPosition.value == null;
+    currentPosition.value = LatLng(position.latitude, position.longitude);
+    if (isFirst) moveCurrentPos();
+    _updateUserMarker();
   }
 
   // 현재 위치로 이동
-  void moveCurrentPos() async {
-    _googleMapController!.animateCamera(CameraUpdate.newCameraPosition(
-      CameraPosition(target: LatLng(currentLat.value, currentLng.value), zoom: 17),
-    ));
-  }
-
-  // 위치 권환 획득
-  Future<void> getPermission() async {
-    // 위치 정보 획득 가능한지 확인
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return Future.error('Location services are disabled.');
+  Future<void> moveCurrentPos() async {
+    if (currentPosition.value == null) await startLocationTracking();
+    final position = currentPosition.value;
+    if (position == null) {
+      showErrorPopup("현재 위치를 알 수 없습니다. 위치 권한을 확인해주세요.");
+      return;
     }
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return Future.error('permissions are denied');
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      return Future.error('위치 권한이 영구적으로 거부되었습니다. 설정에서 직접 허용해야 합니다.');
-    }
-
-    // print("[INFO] check!");
-    // 최초 카메라 설정
-    Position position = await Geolocator.getCurrentPosition();
-    // print("[INFO] check2!");
-    currentLat.value = position.latitude;
-    currentLng.value = position.longitude;
-    currentZoom.value = 14;
-    currentCameraPos = CameraPosition(
-      target: LatLng(currentLat.value, currentLng.value),
-      zoom: 14,
-    );
-    currentScreenCenterLatLng = LatLng(position.latitude, position.longitude);
-    // print("[INFO] now location : ${currentLat.value}/${currentLng.value}\n");
-
-    // 현재 위치 주소를 구독하기
-    _positionStreamSubscription = Geolocator.getPositionStream().listen(
-      (Position position) {
-        currentLat.value = position.latitude;
-        currentLng.value = position.longitude;
-        _updateComponent();
-        print("[INFO] get current pos -> lat : ${currentLat.value} / lng : ${currentLng.value}");
-      },
+    await _googleMapController?.animateCamera(
+      CameraUpdate.newCameraPosition(CameraPosition(target: position, zoom: 17)),
     );
   }
 
-  // 사용자 위치 + 원  변경
-  void _updateComponent() async {
-    userMarker = await _buildUserMarker();
-    // 마커 셋에서 이전 것 제거 후 다시 추가
-    if (currentStep != "large") {
-      currentMarkers.removeWhere((marker) => marker.markerId.value == "user");
-      currentMarkers.add(userMarker);
-    }
-    circles.clear();
-    circles.add(Circle(
-      circleId: CircleId("user_area"),
-      center: LatLng(currentLat.value, currentLng.value),
-      radius: 5000,
-      fillColor: Colors.transparent,
-      strokeColor: AppConfig.mainColor,
-      strokeWidth: 1,
-    ));
-  }
-
-  // 전체 마커 업데이트 -> 해당 부분 최적화 가능
-  Future<void> _updateAllMarker() async {
-    currentPictoMarkers.clear();
-    currentMarkers.clear();
-    pictoCluster.manager.setItems([]);
-
-    if (currentStep == "large") {
-      // 지역 대표 사진만 로딩
-      await _loadRepresentative(currentStep);
-    } else if (currentStep == "middle") {
-      // 지역 대표 사진 + 내 위치 + 폴더 사진 + 내 사진
-      await _loadRepresentative(currentStep);
-      // 확인해야됨
-    } else {
-      // (지역 대표 사진 OR 주변 사진) + 내 위치 + 폴더 사진 + 내 사진
-      if (distance(currentScreenCenterLatLng, LatLng(currentLat.value, currentLng.value)) < 5000) {
-        await _loadAround(currentStep);
-      } else {
-        await _loadRepresentative(currentStep);
-      }
-    }
-    currentMarkers.add(userMarker);
-    await _loadFolder(currentStep);
-    // 위의 작업은 화면 정보(Zoom, 지도를 바라보고 있는 시점)를 바탕으로 마커 클스터링
-    pictoCluster.manager
-        .setItems(currentPictoMarkers.map((p) => PictoItem(pictoMarker: p)).toList());
-  }
-
-  // 보여지는 마커 필터에 따라 변경
-  Future<void> updateAllMarkersByPeriod(String period) async {
-    representativePhotos["large"]!.clear();
-    representativePhotos["middle"]!.clear();
-    representativePhotos["small"]!.clear();
-    _updateAllMarker();
-  }
-
-  Future<void> updateAllMarkersByTag(List<String> tags) async {
-    currentPictoMarkers.removeWhere((marker) => !tags.contains(marker.photo.tag));
-    aroundPhotos.removeWhere((marker) => !tags.contains(marker.photo.tag));
-    representativePhotos["large"]?.removeWhere((marker) => !tags.contains(marker.photo.tag));
-    representativePhotos["middle"]?.removeWhere((marker) => !tags.contains(marker.photo.tag));
-    representativePhotos["small"]?.removeWhere((marker) => !tags.contains(marker.photo.tag));
-    _updateAllMarker();
-  }
-
-  Future<void> updateAllMarkersBySort() async {
-    _updateAllMarker();
-  }
-
-  // 사용자 위치 마커 생성
-  Future<Marker> _buildUserMarker() async {
-    return Marker(
+  Future<void> _updateUserMarker() async {
+    final position = currentPosition.value;
+    if (position == null) return;
+    final icon = _userIcon ??= await MarkerWidget(type: PictoMarkerType.userPos).toBitmapDescriptor(
+      logicalSize: const Size(150, 150),
+      imageSize: const Size(150, 150),
+    );
+    currentMarkers.removeWhere((marker) => marker.markerId.value == "user");
+    currentMarkers.add(
+      Marker(
         markerId: const MarkerId("user"),
-        position: LatLng(currentLat.value, currentLng.value),
-        icon: await AnimatedMarkerWidget(type: PictoMarkerType.userPos).toBitmapDescriptor(
-          logicalSize: const Size(150, 150),
-          imageSize: const Size(150, 150),
-        ),
-        onTap: () {
-          customInfoWindowController.addInfoWindow!(
-            Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                SizedBox(
-                  height: 25,
-                  child: FloatingActionButton(
-                    backgroundColor: AppConfig.mainColor,
-                    heroTag: "Pos info",
-                    onPressed: () {},
-                    child: Text(
-                      '현재 위치',
-                      style: TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ),
-                ),
-              ],
+        position: position,
+        icon: icon,
+        // 커스텀 창을 띄우므로 기본 infoWindow 는 사용하지 않는다.
+        consumeTapEvents: true,
+        onTap: () => customInfoWindowController.addInfoWindow?.call(_userInfoWindow(), position),
+      ),
+    );
+  }
+
+  Widget _userInfoWindow() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        SizedBox(
+          height: 25,
+          child: FloatingActionButton(
+            backgroundColor: AppConfig.mainColor,
+            heroTag: "Pos info",
+            onPressed: () {},
+            child: Text(
+              '현재 위치',
+              style: TextStyle(color: Colors.white, fontSize: 12),
             ),
-            LatLng(currentLat.value, currentLng.value),
-          );
-        },
-        // 사영자 지정 커스텀 텝 구동, infoWindow 는 사용못함.
-        consumeTapEvents: true);
+          ),
+        ),
+      ],
+    );
   }
 
-  Future<void> _loadRepresentative(String downloadType) async {
-    final userConfig = Get.find<UserConfig>();
-    List<PictoMarkerType> types = userConfig.getMarkerFilter();
-    Set<PictoMarker> newMarkers = await _converter.getRepresentativePhotos(1, downloadType);
-    representativePhotos[downloadType]?.addAll(newMarkers);
-    for (PictoMarker pictoMarker in representativePhotos[downloadType]!) {
-      if (_isPointInsideBounds(
-          LatLng(pictoMarker.photo.lat, pictoMarker.photo.lng), screenBounds)) {
-        if (types.contains(pictoMarker.type)) {
-          currentPictoMarkers.add(pictoMarker);
-        }
+  // ---------- 지도 이벤트 ----------
+
+  // 지도 화면을 열 때마다 호출
+  void onMapCreated(GoogleMapController controller) {
+    _googleMapController = controller;
+    customInfoWindowController.googleMapController = controller;
+    _updateUserMarker();
+    loadPhotos();
+  }
+
+  // 화면을 움직이는 동안 호출
+  void onCameraMove(CameraPosition position) {
+    currentCameraPos = position;
+    customInfoWindowController.onCameraMove?.call();
+  }
+
+  // 움직임이 끝났을 때 호출
+  void onCameraIdle() {
+    final loaded = _loadedCameraPos;
+    final needsLoad = loaded == null ||
+        (loaded.zoom < 7) != (currentCameraPos.zoom < 7) ||
+        (loaded.zoom < 12) != (currentCameraPos.zoom < 12) ||
+        distance(loaded.target, currentCameraPos.target) > _reloadDistance;
+    needsLoad ? loadPhotos() : _showPhotos();
+  }
+
+  // 지도에 탭하면 보기창 없애기
+  void onTap(LatLng _) {
+    customInfoWindowController.hideInfoWindow?.call();
+  }
+
+  // ---------- 사진 ----------
+
+  /// 보고 있는 화면에 맞는 사진을 서버에서 불러와 지도에 보여준다.
+  /// 지도를 움직일 때마다 오류 창이 뜨지 않도록, 직접 새로고침할 때만 [showError]를 켠다.
+  Future<void> loadPhotos({bool showError = false}) async {
+    final load = ++_lastLoad;
+    final step = currentStep;
+    _loadedCameraPos = currentCameraPos;
+    try {
+      if (_showsAroundPhotos) {
+        final photos = await PhotoManagerApi().getAroundPhotos();
+        if (load != _lastLoad) return;
+        _aroundPhotos = _toMarkers(photos, PictoMarkerType.aroundPhoto, _aroundPhotos);
+      } else {
+        final photos = await PhotoManagerApi().getRepresentative(locationType: step, count: 1);
+        if (load != _lastLoad) return;
+        _representativePhotos[step] = _toMarkers(
+          photos,
+          PictoMarkerType.representativePhoto,
+          _representativePhotos[step] ?? {},
+        );
       }
-      if (currentStep != downloadType) return;
+    } on DioException catch (e) {
+      // 다음에 화면을 움직이면 다시 불러온다.
+      if (load == _lastLoad) _loadedCameraPos = null;
+      if (showError) showErrorPopup(errorMessage(e, "사진을 불러오지 못했습니다."));
     }
+    await _showPhotos();
   }
 
-  Future<void> _loadAround(String downloadType) async {
-    final userConfig = Get.find<UserConfig>();
-    List<PictoMarkerType> types = userConfig.getMarkerFilter();
-    Set<PictoMarker> newMarkers = await _converter.getAroundPhotos();
-    aroundPhotos.addAll(newMarkers);
-    for (PictoMarker pictoMarker in aroundPhotos) {
-      if (_isPointInsideBounds(
-          LatLng(pictoMarker.photo.lat, pictoMarker.photo.lng), screenBounds)) {
-        if (types.contains(pictoMarker.type)) {
-          currentPictoMarkers.add(pictoMarker);
-        }
-      }
-      if (currentStep != downloadType) return;
-    }
+  // 이미 받은 이미지는 다시 받지 않는다.
+  Set<PictoMarker> _toMarkers(List<Photo> photos, PictoMarkerType type, Set<PictoMarker> previous) {
+    return photos.map((photo) {
+      final marker = PictoMarker(photo: photo, type: type);
+      return marker..imageData = previous.lookup(marker)?.imageData;
+    }).toSet();
   }
 
-  Future<void> _loadFolder(String downloadType) async {
-    final userConfig = Get.find<UserConfig>();
-    List<PictoMarkerType> types = userConfig.getMarkerFilter();
+  // 받아 둔 사진 가운데 화면에 보이는 것을 마커로 그린다.
+  Future<void> _showPhotos() async {
+    final controller = _googleMapController;
+    if (controller == null) return;
+    final show = ++_lastShow;
+    final visibleTypes = Get.find<UserConfig>().getMarkerFilter();
+    final photos = {
+      ...?(_showsAroundPhotos ? _aroundPhotos : _representativePhotos[currentStep]),
+      for (final folder in Get.find<FolderViewModel>().folders.values) ...folder.markers,
+    }.where((marker) => visibleTypes.contains(marker.type));
+
+    final Set<Marker> markers;
+    try {
+      markers = await _clusterManager.buildMarkers(photos, mapId: controller.mapId);
+    } catch (_) {
+      // 그리는 사이에 지도 화면이 닫힌 경우. 다시 열 때 새로 그린다.
+      return;
+    }
+    if (show != _lastShow) return;
+    currentMarkers.assignAll({
+      ...currentMarkers.where((marker) => marker.markerId.value == "user"),
+      ...markers,
+    });
+  }
+
+  // 정렬, 기간, 태그를 바꾸면 이전 조건으로 받은 사진을 버리고 다시 불러온다.
+  Future<void> applyFilter() async {
+    _aroundPhotos.clear();
+    _representativePhotos.clear();
+    await loadPhotos(showError: true);
+  }
+
+  // 로그아웃하면 서버에서 받은 사진을 비운다.
+  void clear() {
+    _lastLoad++;
+    _lastShow++;
+    _aroundPhotos.clear();
+    _representativePhotos.clear();
+    _loadedCameraPos = null;
+    currentMarkers.removeWhere((marker) => marker.markerId.value != "user");
+  }
+
+  // 근처에서 새로 공유된 사진 추가
+  void addSharedPhoto(Photo photo) {
+    _aroundPhotos.add(PictoMarker(photo: photo, type: PictoMarkerType.aroundPhoto));
+    _showPhotos();
+  }
+
+  // 삭제한 사진을 지도에서 뺀다.
+  void removePhoto(int photoId) {
+    for (final photos in [_aroundPhotos, ..._representativePhotos.values]) {
+      photos.removeWhere((marker) => marker.photo.photoId == photoId);
+    }
+    _showPhotos();
+  }
+
+  // 폴더와 사진을 처음부터 다시 받는다.
+  Future<void> refreshMap() async {
     final folderViewModel = Get.find<FolderViewModel>();
-    final newMarkers = <PictoMarker>{};
-    for (Folder folder in folderViewModel.folders.values) {
-      newMarkers.addAll(folder.markers);
-    }
-    folderPhotos.addAll(newMarkers);
-    for (PictoMarker pictoMarker in newMarkers) {
-      if (_isPointInsideBounds(
-          LatLng(pictoMarker.photo.lat, pictoMarker.photo.lng), screenBounds)) {
-        if (types.contains(pictoMarker.type)) {
-          currentPictoMarkers.add(pictoMarker);
-        }
+    for (final folder in folderViewModel.folders.values) {
+      for (final marker in folder.markers) {
+        marker.imageData = null;
       }
-      if (currentStep != downloadType) return;
     }
-  }
-
-  // 화면에 내 위치가 잡혀있는지 아닌지 검사
-  bool _isPointInsideBounds(LatLng point, LatLngBounds bounds) {
-    return bounds.southwest.latitude <= point.latitude &&
-        bounds.northeast.latitude >= point.latitude &&
-        bounds.southwest.longitude <= point.longitude &&
-        bounds.northeast.longitude >= point.longitude;
-  }
-
-  // 이미지 다시 다운로드 하기위함
-  void resetMarker() {
-    aroundPhotos.clear();
-    representativePhotos["small"]?.clear();
-    representativePhotos["middle"]?.clear();
-    representativePhotos["large"]?.clear();
-    myPhotos.clear();
-    folderPhotos.clear();
-    currentMarkers.clear();
-    currentPictoMarkers.clear();
-
-    final folderViewModel = Get.find<FolderViewModel>();
-    folderViewModel.setZero();
+    try {
+      await folderViewModel.resetFolder();
+    } on DioException {
+      // 서버에 연결할 수 없으면 아래에서 사진을 불러올 때 알린다.
+    }
+    await applyFilter();
   }
 }

@@ -1,98 +1,59 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:picto_frontend/models/chatting_msg.dart';
-import 'package:picto_frontend/utils/popup.dart';
-import 'package:stomp_dart_client/stomp_dart_client.dart';
+import 'package:picto_frontend/services/stomp_connection.dart';
 
-import '../../config/app_config.dart';
-
-// 채팅방마다 스케줄러 작동
+/// 폴더 채팅방 하나와의 연결
 class ChattingSocket {
-  late int folderId;
-  late StompClient _stompClient;
+  ChattingSocket({
+    required this.folderId,
+    required this.onConnect,
+    required this.onMessage,
+    required this.onDelete,
+    required this.onError,
+  });
 
-  final baseUrl = "${AppConfig.httpUrl}:8085/ws-connect";
-  StompFrameCallback receive;
-  Function? unsubscribeFunction;
-  bool connected = false;
+  final int folderId;
+  final void Function() onConnect;
+  final void Function(ChatMsg message) onMessage;
+  final void Function(int chattingId) onDelete;
+  final void Function(String reason) onError;
 
-  ChattingSocket({required this.folderId, required this.receive}) {
-    try {
-      _stompClient = StompClient(
-        config: StompConfig.sockJS(
-          reconnectDelay: Duration.zero,
-          url: baseUrl,
-          onConnect: _onConnect,
-          onWebSocketError: _onError,
-          // 서버에서 강제 종료된 경우 호출되는 콜백함수
-          onWebSocketDone: _onDone,
-          onStompError: (frame) {
-            print("[ERROR] stomp error : ${frame.toString()}");
-          },
-          // onDebugMessage: (frame) {
-          //   print("[WARN] stomp debug : ${frame.toString()}");
-          // }
-        ),
-      );
-    } catch(e) {
-      showErrorPopup(e.toString());
-    }
-  }
-  Future<void> connectWebSocket() async {
-    if (_stompClient.connected) {
-      print("[INFO] already connected\n");
-      connected = true;
-      return;
-    }
-    try {
-      _stompClient.activate();
-      connected = true;
-      // print("[INFO] chatting socket[$folderId] connected success");
-    } catch (e) {
-      print('[DEBUG] web socket server missing');
-    }
-  }
+  late final StompConnection _connection = StompConnection(
+    path: "/ws-connect",
+    onConnect: _onConnect,
+  );
 
-  bool getConnected() {
-    return _stompClient.connected;
-  }
+  bool get connected => _connection.client.connected;
 
-  void disconnectWebSocket() {
-    if (unsubscribeFunction != null) {
-      unsubscribeFunction!();
-    }
-    _stompClient.deactivate();
-    connected = false;
-  }
+  void connectWebSocket() => _connection.activate();
 
-  void _onError(err) {
-    disconnectWebSocket();
-  }
+  void disconnectWebSocket() => _connection.deactivate();
 
-  void _onConnect(StompFrame frame) {
-    unsubscribeFunction = _stompClient.subscribe(
+  void _onConnect() {
+    _connection.client.subscribe(
       destination: '/subscribe/chat.$folderId',
-      callback: receive,
+      callback: (frame) {
+        final data = jsonDecode(frame.body!) as Map<String, dynamic>;
+        final deletedId = data["deletedChattingId"];
+        deletedId != null ? onDelete(deletedId) : onMessage(ChatMsg.fromJson(data));
+      },
     );
-    print("[INFO] folder$folderId subscribe success\n");
+    _connection.client.subscribe(
+      destination: '/user/queue/errors',
+      callback: (frame) => onError(jsonDecode(frame.body!)["error"]),
+    );
+    onConnect();
   }
 
-  void _onDone() {
-    disconnectWebSocket();
-  }
-
-  // 채팅 전송
-  Future<void> sendChatMsg(ChatMsg msg) async {
-    try {
-      final destination = '/publish/chat.$folderId';
-      final body = jsonEncode(msg.toJson());
-      _stompClient.send(
-        destination: destination,
-        body: body,
-      );
-    } catch (e) {
-      showErrorPopup(e.toString());
-    }
+  /// 채팅 전송. 연결되어 있지 않으면 false를 돌려준다.
+  /// 보낸 메시지도 서버를 거쳐 [onMessage]로 돌아온다.
+  bool sendChatMsg(String content) {
+    if (!connected) return false;
+    _connection.client.send(
+      destination: '/publish/chat.$folderId',
+      body: jsonEncode({"content": content}),
+    );
+    return true;
   }
 }

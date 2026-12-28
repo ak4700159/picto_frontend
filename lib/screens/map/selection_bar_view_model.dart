@@ -1,54 +1,39 @@
+import 'package:dio/dio.dart';
 import 'package:get/get.dart';
-import 'package:debounce_throttle/debounce_throttle.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-import '../../config/app_config.dart';
-
 class SelectionBarViewModel extends GetxController {
-  late Debouncer userDebouncer;
-  final sorts = ["조회수순", "좋아요순"];
-  final periods = ["하루", "일주일", "한달", "일년", "전체"];
+  static const sorts = ["조회수순", "좋아요순"];
+  static const periods = ["하루", "일주일", "한달", "일년", "전체"];
 
-  RxString? currentSelectedSort = "".obs;
-  RxString? currentSelectedPeriod = "".obs;
-  
-  @override
-  void onInit() {
-    // 사용자 정보를 바탕으로 필터 기본값 설정
-    userDebouncer = Debouncer(
-      const Duration(seconds: AppConfig.throttleSec),
-      // 초기값
-      initialValue: null,
-      //함수 실행할때 넣는 값이 똑같으면 실행하지 않을거냐?(false: 함수를 실행 할때마다 throttle 걸리게)
-      checkEquality: false,
-    );
-    // TODO: implement onInit
-    super.onInit();
+  final RxString sort = "좋아요순".obs;
+  final RxString period = "전체".obs;
+
+  void convertFromJson(Map json) {
+    sort.value = json["sort"];
+    period.value = json["period"];
   }
 
-  void changeSort(sort) {
-    currentSelectedSort?.value = sort ?? "좋아요순";
-    try{
-      UserManagerApi().modifiedFilter(currentSelectedSort!.value, currentSelectedPeriod!.value);
-    } catch(e) {
-      showErrorPopup(e.toString());
+  Future<void> changeSort(String? selected) => _change(selected ?? sort.value, period.value);
+
+  Future<void> changePeriod(String? selected) => _change(sort.value, selected ?? period.value);
+
+  // 필터를 서버에 저장하고 지도에 반영한다. 저장하지 못하면 이전 값으로 되돌린다.
+  Future<void> _change(String newSort, String newPeriod) async {
+    final (oldSort, oldPeriod) = (sort.value, period.value);
+    if (newSort == oldSort && newPeriod == oldPeriod) return;
+    sort.value = newSort;
+    period.value = newPeriod;
+    try {
+      await UserManagerApi().modifyFilter(sort: newSort, period: newPeriod);
+      await Get.find<GoogleMapViewModel>().applyFilter();
+    } on DioException catch (e) {
+      sort.value = oldSort;
+      period.value = oldPeriod;
+      showErrorPopup(errorMessage(e, "필터를 저장하지 못했습니다."));
     }
-  }
-
-  void changePeriod(period) async {
-    currentSelectedPeriod?.value = period ?? "하루";
-    try{
-      await UserManagerApi().modifiedFilter(currentSelectedSort!.value, currentSelectedPeriod!.value);
-      Get.find<GoogleMapViewModel>().updateAllMarkersByPeriod(period);
-    } catch(e) {
-      showErrorPopup(e.toString());
-    }
-  }
-
-  void convertFromJson(Map json){
-    currentSelectedPeriod?.value = json["period"];
-    currentSelectedSort?.value = json["sort"];
   }
 }

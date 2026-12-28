@@ -1,6 +1,4 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
@@ -9,7 +7,6 @@ import 'package:picto_frontend/utils/get_widget.dart';
 import 'package:picto_frontend/utils/validator.dart';
 
 import '../../../../models/user.dart';
-import '../../../../utils/functions.dart';
 
 class FolderInvitationSendScreen extends StatelessWidget {
   const FolderInvitationSendScreen({super.key});
@@ -17,6 +14,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = Get.find<FolderInvitationViewModel>();
+    final int folderId = Get.arguments["folderId"];
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
@@ -98,7 +96,6 @@ class FolderInvitationSendScreen extends StatelessWidget {
                           filled: true,
                         ),
                         validator: emailValidator,
-                        // onSaved: viewModel.addEmail,
                         onFieldSubmitted: viewModel.submitEmail,
                       ),
                     ),
@@ -112,7 +109,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
                   () => ListView.builder(
                     itemCount: viewModel.selectedUsers.length,
                     itemBuilder: (context, idx) {
-                      return _getUserTile(context, idx, viewModel.selectedUsers[idx]);
+                      return _getUserTile(context, viewModel.selectedUsers[idx]);
                     },
                   ),
                 ),
@@ -125,9 +122,7 @@ class FolderInvitationSendScreen extends StatelessWidget {
                     width: MediaQuery.sizeOf(context).width * 0.7,
                     height: MediaQuery.sizeOf(context).height * 0.06,
                     child: FloatingActionButton(
-                      onPressed: () {
-                        viewModel.sendInvitation();
-                      },
+                      onPressed: () => viewModel.sendInvitation(folderId: folderId),
                       backgroundColor: AppConfig.mainColor,
                       child: Text(
                         "전송하기",
@@ -149,12 +144,12 @@ class FolderInvitationSendScreen extends StatelessWidget {
     );
   }
 
-  _getUserTile(BuildContext context, int idx, User user) {
+  Widget _getUserTile(BuildContext context, User user) {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(20),
             color: Colors.white,
             border: Border(bottom: BorderSide(width: 0.5, color: Colors.grey)),
             boxShadow: [
@@ -169,12 +164,12 @@ class FolderInvitationSendScreen extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            getUserProfile(user: user, context: context, size: 0.14, scale : 0.2),
+            getUserProfile(user: user, context: context, size: 0.14, scale: 0.2),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "${user.accountName}",
+                  user.accountName ?? "알 수 없음",
                   style: TextStyle(
                     fontFamily: "NotoSansKR",
                     fontSize: 14,
@@ -182,20 +177,22 @@ class FolderInvitationSendScreen extends StatelessWidget {
                     color: Colors.black,
                   ),
                 ),
-                Text(
-                  "${user.email}",
-                  style: TextStyle(
-                    fontFamily: "NotoSansKR",
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.grey,
+                // 프로필을 비공개로 한 사용자는 이름이 없다.
+                if (user.name != null)
+                  Text(
+                    user.name!,
+                    style: TextStyle(
+                      fontFamily: "NotoSansKR",
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: Colors.grey,
+                    ),
                   ),
-                ),
               ],
             ),
             IconButton(
               onPressed: () {
-                Get.find<FolderInvitationViewModel>().deleteUser(user.userId!);
+                Get.find<FolderInvitationViewModel>().deleteUser(user.userId);
               },
               icon: Icon(
                 Icons.delete,

@@ -1,6 +1,4 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:picto_frontend/config/app_config.dart';
 
 class PictoTextLogo extends StatelessWidget {

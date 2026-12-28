@@ -2,65 +2,43 @@ import 'package:get/get.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class UserConfig extends GetxController{
-  // 어플 전역 관련
-  RxBool lightMode = true.obs;
-  RxBool autoRotation = true.obs;
-  RxBool aroundAlert = false.obs;
-  RxBool popularAlert = false.obs;
+/// 지도에 보여줄 사진의 종류. 기기에 저장하며, 처음에는 모두 보여준다.
+class UserConfig extends GetxController {
+  final RxBool showFolderPhotos = true.obs;
+  final RxBool showAroundPhotos = true.obs;
+  final RxBool showMyPhotos = true.obs;
+  final RxBool showRepresentativePhotos = true.obs;
 
-  // 마커 사진 관련
-  RxBool showFolderPhotos = true.obs;
-  RxBool showAroundPhotos = true.obs;
-  RxBool showMyPhotos = true.obs;
-  RxBool showRepresentativePhotos = true.obs;
+  late final Map<String, RxBool> _settings = {
+    "showFolderPhotos": showFolderPhotos,
+    "showAroundPhotos": showAroundPhotos,
+    "showMyPhotos": showMyPhotos,
+    "showRepresentativePhotos": showRepresentativePhotos,
+  };
 
   @override
-  void onInit() async {
-    // TODO: implement onInit
+  void onInit() {
     super.onInit();
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    showFolderPhotos.value = prefs.getBool("showFolderPhotos") ?? false;
-    showAroundPhotos.value = prefs.getBool("showAroundPhotos") ?? false;
-    showMyPhotos.value = prefs.getBool("showMyPhotos") ?? false;
-    showRepresentativePhotos.value = prefs.getBool("showRepresentativePhotos") ?? false;
+    _load();
   }
 
-  void convertFromJson(Map json) {
-    lightMode.value = json["lightMode"];
-    autoRotation.value = json["autoRotation"];
-    aroundAlert.value = json["aroundAlert"];
-    popularAlert.value = json["popularAlert"];
+  Future<void> _load() async {
+    final preferences = await SharedPreferences.getInstance();
+    _settings.forEach((key, setting) => setting.value = preferences.getBool(key) ?? true);
   }
 
-  void toggleShowFolderPhotos() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.setBool("showFolderPhotos", !showFolderPhotos.value);
-    showFolderPhotos.value = !showFolderPhotos.value;
-  }
-  void toggleShowAroundPhotos() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.setBool("showAroundPhotos", !showAroundPhotos.value);
-    showAroundPhotos.value = !showAroundPhotos.value;
-  }
-  void toggleShowMyPhotos() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.setBool("showMyPhotos", !showMyPhotos.value);
-    showMyPhotos.value = !showMyPhotos.value;
-  }
-  void toggleShowRepresentativePhotos() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.setBool("showRepresentativePhotos", !showRepresentativePhotos.value);
-    showRepresentativePhotos.value = !showRepresentativePhotos.value;
+  Future<void> toggle(RxBool setting) async {
+    setting.toggle();
+    final preferences = await SharedPreferences.getInstance();
+    final key = _settings.keys.firstWhere((key) => identical(_settings[key], setting));
+    await preferences.setBool(key, setting.value);
   }
 
-  // true로 설정한 마커 옵션을 반환
-  List<PictoMarkerType> getMarkerFilter() {
-    List<PictoMarkerType> result = [];
-    if(showMyPhotos.value) result.add(PictoMarkerType.userPhoto);
-    if(showAroundPhotos.value) result.add(PictoMarkerType.aroundPhoto);
-    if(showFolderPhotos.value) result.add(PictoMarkerType.folderPhoto);
-    if(showRepresentativePhotos.value) result.add(PictoMarkerType.representativePhoto);
-    return result;
-  }
+  // 보여주기로 한 사진의 종류
+  Set<PictoMarkerType> getMarkerFilter() => {
+        if (showMyPhotos.value) PictoMarkerType.userPhoto,
+        if (showAroundPhotos.value) PictoMarkerType.aroundPhoto,
+        if (showFolderPhotos.value) PictoMarkerType.folderPhoto,
+        if (showRepresentativePhotos.value) PictoMarkerType.representativePhoto,
+      };
 }

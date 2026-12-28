@@ -1,12 +1,13 @@
-import 'package:flutter/cupertino.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:picto_frontend/config/app_config.dart';
-import 'package:picto_frontend/models/photo.dart';
+import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
+import 'package:picto_frontend/utils/popup.dart';
 
 class LikeButton extends StatefulWidget {
   const LikeButton({super.key, required this.photoId, required this.likes});
+
   final int photoId;
   final int likes;
 
@@ -15,89 +16,89 @@ class LikeButton extends StatefulWidget {
 }
 
 class _LikeButtonState extends State<LikeButton> {
-  late bool isClicked;
-  late int currentLikes;
-  late Photo photo;
+  late int _likes = widget.likes;
 
-  bool? isInit;
+  // 내가 좋아요를 눌렀는지. 서버에서 확인하기 전에는 null
+  bool? _isLiked;
+  bool _sending = false;
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
-    currentLikes = widget.likes;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      bool? val = await PhotoManagerApi().checkPhotoLike(photoId: widget.photoId);
-      currentLikes = (await PhotoManagerApi().getPhoto(photoId: widget.photoId))?.likes ?? -1;
-      setState(() {
-        isInit = val;
-        isClicked = val;
-      });
+    _load();
+  }
+
+  Future<void> _load() async {
+    var isLiked = false;
+    var likes = widget.likes;
+    try {
+      isLiked = await PhotoManagerApi().checkPhotoLike(photoId: widget.photoId);
+      likes = (await PhotoManagerApi().getPhoto(photoId: widget.photoId))?.likes ?? likes;
+    } on DioException {
+      // 확인하지 못하면 처음 받은 개수를 보여준다.
+    }
+    if (!mounted) return;
+    setState(() {
+      _isLiked = isLiked;
+      _likes = likes;
     });
+  }
+
+  // 좋아요를 누르거나 취소한다.
+  Future<void> _click() async {
+    if (_sending) return;
+    _sending = true;
+    try {
+      await PhotoManagerApi().clickLike(photoId: widget.photoId);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = !_isLiked!;
+        _likes += _isLiked! ? 1 : -1;
+      });
+    } on DioException catch (e) {
+      showErrorPopup(errorMessage(e, "좋아요를 반영하지 못했습니다."));
+    } finally {
+      _sending = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    int photoId = widget.photoId;
-    return isInit == null
-        ? SizedBox(
-            height: MediaQuery.sizeOf(context).width,
-            width: MediaQuery.sizeOf(context).width,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Center(
-                  child: SizedBox(
-                      height: MediaQuery.sizeOf(context).width / 10,
-                      width: MediaQuery.sizeOf(context).width / 10,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.grey,
-                      )),
-                ),
-              ],
+    final width = MediaQuery.sizeOf(context).width;
+    if (_isLiked == null) {
+      return Center(
+        child: SizedBox(
+          height: width / 10,
+          width: width / 10,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.grey,
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: width / 5,
+      width: width / 5,
+      child: Column(
+        children: [
+          IconButton(
+            onPressed: _click,
+            icon: Icon(
+              _isLiked! ? Icons.favorite : Icons.favorite_border,
+              color: _isLiked! ? AppConfig.mainColor : Colors.grey,
             ),
-          )
-        : SizedBox(
-            // color: Colors.red,
-            height: MediaQuery.sizeOf(context).width / 5,
-            width: MediaQuery.sizeOf(context).width / 5,
-            child: Column(
-              children: [
-                IconButton(
-                  onPressed: () async {
-                    bool result = await PhotoManagerApi().clickLike(photoId: photoId);
-                    if (result) {
-                      setState(() {
-                        if (isClicked) {
-                          currentLikes--;
-                        } else {
-                          currentLikes++;
-                        }
-                        isClicked = !isClicked;
-                      });
-                    }
-                  },
-                  icon: isClicked
-                      ? Icon(
-                          Icons.favorite,
-                          color: AppConfig.mainColor,
-                        )
-                      : Icon(
-                          Icons.favorite_border,
-                          color: Colors.grey,
-                        ),
-                ),
-                Text(
-                  '$currentLikes',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+          ),
+          Text(
+            '$_likes',
+            style: TextStyle(
+              color: Colors.white,
+              fontFamily: "NotoSansKR",
+              fontWeight: FontWeight.w600,
             ),
-          );
+          ),
+        ],
+      ),
+    );
   }
 }

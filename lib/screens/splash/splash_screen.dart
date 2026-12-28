@@ -11,52 +11,35 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final splashController = Get.find<SplashViewModel>();
-    splashController.userSettingDebouncer.setValue(null);
     return Scaffold(
-      body: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              PictoLogo(
-                scale: 1,
-                fontSize: 30,
-              ),
-              SizedBox(
-                width: MediaQuery.sizeOf(context).width,
-                height: MediaQuery.sizeOf(context).height * 0.03,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Obx(
-                      () => AnimatedTextKit(
-                        animatedTexts: [
-                          FadeAnimatedText(
-                            splashController.statusMsg.value,
-                            duration: Duration(seconds: AppConfig.stopScreenSec),
-                            textStyle: _getTextStyle(),
-                          )
-                        ],
-                        totalRepeatCount: 10,
-                      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            PictoLogo(
+              scale: 1,
+              fontSize: 30,
+            ),
+            SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.03,
+              child: Obx(
+                () => AnimatedTextKit(
+                  // 문구가 바뀌면 새 문구로 다시 시작한다.
+                  key: ValueKey(splashController.statusMsg.value),
+                  animatedTexts: [
+                    FadeAnimatedText(
+                      splashController.statusMsg.value,
+                      duration: Duration(seconds: AppConfig.stopScreenSec),
+                      textStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                     ),
                   ],
+                  repeatForever: true,
                 ),
               ),
-            ],
-          )
-        ],
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  TextStyle _getTextStyle() {
-    final splashController = Get.find<SplashViewModel>();
-    return switch(splashController.statusMsg.value) {
-      "서버 오류 : 엑세스 토큰 발행 문제" => TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.orange),
-      "서버 오류 : 잠시 후 이용해주세요" => TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red),
-      _ => TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-    };
   }
 }

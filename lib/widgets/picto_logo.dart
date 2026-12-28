@@ -1,12 +1,10 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
 class PictoLogo extends StatelessWidget {
-  PictoLogo({super.key, required this.scale, required this.fontSize});
+  const PictoLogo({super.key, required this.scale, required this.fontSize});
 
-  double scale = 1;
-  double fontSize = 30;
+  final double scale;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {

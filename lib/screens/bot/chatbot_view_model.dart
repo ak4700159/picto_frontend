@@ -1,7 +1,5 @@
 import 'dart:collection';
 import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
@@ -9,20 +7,17 @@ import 'package:hive/hive.dart';
 import 'package:multi_image_picker_view/multi_image_picker_view.dart';
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/models/chatbot_room.dart';
+import 'package:picto_frontend/models/photo_data.dart';
+import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
+import 'package:picto_frontend/screens/photo/open_photo.dart';
+import 'package:picto_frontend/services/api_client.dart';
+import 'package:picto_frontend/services/chatbot_manager_service/chatbot_api.dart';
 import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.dart';
-import 'package:picto_frontend/services/user_manager_service/user_api.dart';
-
-import '../../models/photo.dart';
-import '../../models/photo_data.dart';
-import '../../models/user.dart';
-import '../../services/chatbot_manager_service/chatbot_api.dart';
-import '../../services/chatbot_manager_service/prompt_response.dart';
-import '../../utils/functions.dart';
-import '../../utils/picker.dart';
+import 'package:picto_frontend/utils/picker.dart';
+import 'package:picto_frontend/utils/popup.dart';
 
 class ChatbotViewModel extends GetxController {
   final textEditorController = TextEditingController();
-  final inputFocusNode = FocusNode();
   final chatScrollController = ScrollController();
   final imagePickerController = MultiImagePickerController(
       maxImages: 2,
@@ -35,9 +30,7 @@ class ChatbotViewModel extends GetxController {
   RxList<ChatbotMsg> currentMessages = <ChatbotMsg>[].obs;
   Rxn<ChatbotRoom> currentRoom = Rxn();
 
-  // Rxn<ChatbotMsg> sendingChatbotMsg = Rxn();
   RxList<ChatbotRoom> chatbotRooms = <ChatbotRoom>[].obs;
-  RxList<bool> currentCheckbox = <bool>[].obs;
   RxBool isSending = false.obs;
   RxBool isUp = false.obs;
   RxBool isDelete = false.obs;
@@ -56,28 +49,11 @@ class ChatbotViewModel extends GetxController {
       }
     });
     box = await Hive.openBox('chatbot');
-    List<ChatbotRoom> data = box.values
-        .whereType<ChatbotRoom>() // ChatbotList 타입만 필터링
-        .toList();
-
-    // 오늘 기준으로 1년 이내 랜덤 날짜 생성
-    final now = DateTime.now();
-    final random = Random();
-
-    for (int i = 0; i < 10; i++) {
-      final randomDaysAgo = random.nextInt(60); // 0~364일 전
-      final created = now.subtract(Duration(days: randomDaysAgo));
-      final createdMillis = created.millisecondsSinceEpoch;
-      final dummyRoom = ChatbotRoom(createdDatetime: createdMillis);
-      data.add(dummyRoom);
-    }
-
-    chatbotRooms.value = data;
+    chatbotRooms.value = box.values.whereType<ChatbotRoom>().toList();
   }
 
   @override
   void onClose() {
-    inputFocusNode.dispose();
     textEditorController.dispose();
     chatScrollController.dispose();
     super.onClose();
@@ -85,55 +61,63 @@ class ChatbotViewModel extends GetxController {
   }
 
   // 채팅 전달 + 응답 처리
-  void sendMsg(ChatbotMsg myMsg) async {
-    List<PhotoData> images = [];
+  Future<void> sendMsg(String content) async {
+    final room = currentRoom.value;
+    if (room == null || isSending.value) return;
     isSending.value = true;
-
-    // 현재 선택된 사진을 이미지에 포함
-    if (currentSelectedImages.isNotEmpty) {
-      for (ImageFile file in currentSelectedImages) {
-        images.add(PhotoData(data: await File(file.path!).readAsBytes()));
-      }
-    }
-    // 전송될 예정이기에 선택된 사진들을 지우고 사진 선택창을 내린다
-    imagePickerController.images = [];
-    currentSelectedImages.clear();
-    isUp.value = false;
-
-    // 전송될 채팅에 이미지 추가
-    myMsg.images = images;
-    currentMessages.add(myMsg);
-    currentRoom.value?.messages.add(myMsg);
-
-    // 챗봇 메시지 전송
-    final chatbotMsg = ChatbotMsg(
+    final waitingMsg = ChatbotMsg(
       sendDatetime: DateTime.now().millisecondsSinceEpoch,
       content: "",
       isMe: false,
       images: [],
       status: ChatbotStatus.sending,
     );
-    // 현재 채팅방에 메시지 등록
-    currentMessages.add(chatbotMsg);
-    // Chatbot API 호출
-    PromptResponse? response =
-        await ChatbotAPI().sendPrompt(myMsg.content, images.map((data) => data.data).toList());
-    if (response == null) {
-      isSending.value = false;
-      return;
-    }
 
-    // 챗봇 상태 변경
-    currentMessages.removeLast();
-    chatbotMsg
-      ..images = response.photos
-      ..content = response.response
-      ..status = _getStatusInResponse(response.response);
-    chatbotMsg.content = chatbotMsg.content.substring("00\n".length);
-    currentMessages.add(chatbotMsg);
-    currentRoom.value?.messages.add(chatbotMsg);
-    box.put(currentRoom.value?.createdDatetime.toString(), currentRoom.value);
-    isSending.value = false;
+    try {
+      final images = await Future.wait(
+        currentSelectedImages
+            .map((file) async => PhotoData(data: await File(file.path!).readAsBytes())),
+      );
+      // 선택한 사진을 비우고 사진 선택창을 내린다.
+      imagePickerController.images = [];
+      currentSelectedImages.clear();
+      isUp.value = false;
+
+      final myMsg = ChatbotMsg(
+        sendDatetime: DateTime.now().millisecondsSinceEpoch,
+        content: content,
+        isMe: true,
+        images: images,
+        status: ChatbotStatus.isMe,
+      );
+      room.messages.add(myMsg);
+      currentMessages.addAll([myMsg, waitingMsg]);
+
+      final position = Get.find<GoogleMapViewModel>().positionOrDefault;
+      final response = await ChatbotAPI().sendPrompt(
+        query: content,
+        images: images.map((image) => image.data).toList(),
+        lat: position.latitude,
+        lng: position.longitude,
+      );
+      final answer = ChatbotMsg(
+        sendDatetime: DateTime.now().millisecondsSinceEpoch,
+        // 첫 줄은 답변의 종류를 나타내는 두 글자(분석, 비교, 검색, 기타)
+        content: response.response.replaceFirst(RegExp(r'^..\n'), ''),
+        isMe: false,
+        images: response.photos,
+        status: _getStatusInResponse(response.response),
+      );
+      room.messages.add(answer);
+      // 답을 기다리는 동안 다른 채팅방을 열었다면 화면에는 추가하지 않는다.
+      if (currentRoom.value == room) currentMessages.add(answer);
+      await box.put(room.createdDatetime.toString(), room);
+    } catch (e) {
+      showErrorPopup(errorMessage(e, "픽토리가 답하지 못했습니다. 잠시 후 다시 시도해주세요."));
+    } finally {
+      currentMessages.remove(waitingMsg);
+      isSending.value = false;
+    }
   }
 
   ChatbotStatus _getStatusInResponse(String result) {
@@ -143,8 +127,6 @@ class ChatbotViewModel extends GetxController {
       return ChatbotStatus.compare;
     } else if (result.contains("검색")) {
       return ChatbotStatus.recommend;
-    } else if (result.contains("기타")) {
-      return ChatbotStatus.intro;
     }
     return ChatbotStatus.intro;
   }
@@ -194,7 +176,7 @@ class ChatbotViewModel extends GetxController {
     }
   }
 
-  // 현재 스크롤이 하단에 잇는지 확인 -> 당장은 의미 X 제대로 동작하지 않음
+  // 현재 스크롤이 하단에 잇는지 확인
   bool get isAtBottom {
     if (!chatScrollController.hasClients) return false;
     final max = chatScrollController.position.maxScrollExtent;
@@ -223,26 +205,17 @@ class ChatbotViewModel extends GetxController {
     return sortedMap;
   }
 
-  // 검색한 사진 선택
-  Future<void> selectOtherPhoto(int photoId, Uint8List data) async {
-    Photo? photo = await PhotoManagerApi().getPhoto(photoId: photoId);
-    // 사진 검색 실패 시
-    if (photo == null) return;
-    final fit = await determineFit(data);
-    User? user = await UserManagerApi().getUserByUserId(userId: photo.userId!);
-    Get.toNamed('/photo', arguments: {
-      "photo": photo,
-      "data": data,
-      "fit": fit,
-      "user": user,
-    });
-  }
-
-  Future<void> selectMyPhoto(Uint8List data) async {
-    final fit = await determineFit(data);
-    Get.toNamed('/comfyui/photo', arguments: {
-      "data": data,
-      "fit": fit,
-    });
+  // 챗봇이 찾아 준 사진 열기
+  Future<void> selectOtherPhoto(int photoId) async {
+    try {
+      final photo = await PhotoManagerApi().getPhoto(photoId: photoId);
+      if (photo == null) {
+        showErrorPopup("삭제되었거나 볼 수 없는 사진입니다.");
+      } else {
+        await openPhoto(photo);
+      }
+    } catch (e) {
+      showErrorPopup(errorMessage(e, "사진 정보를 불러오지 못했습니다."));
+    }
   }
 }

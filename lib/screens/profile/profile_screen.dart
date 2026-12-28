@@ -1,21 +1,16 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/config/user_config.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/login/login_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/marker/picto_marker.dart';
 import 'package:picto_frontend/screens/profile/profile_modify_dialog.dart';
 import 'package:picto_frontend/screens/profile/profile_view_model.dart';
-import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:restart_app/restart_app.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:picto_frontend/widgets/photo_image.dart';
 
 import '../../utils/functions.dart';
-import '../calendar/calendar_event_tile.dart';
-import '../calendar/calendar_view_model.dart';
 import 'latest_like_photos.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -23,12 +18,10 @@ class ProfileScreen extends StatelessWidget {
 
   final profileViewModel = Get.find<ProfileViewModel>();
   final folderViewModel = Get.find<FolderViewModel>();
-  final calendarViewModel = Get.find<CalendarViewModel>();
   final userConfig = Get.find<UserConfig>();
 
   @override
   Widget build(BuildContext context) {
-    print("profile screen build");
     return Scaffold(
       body: SingleChildScrollView(
         child: Column(
@@ -41,10 +34,8 @@ class ProfileScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 24.0, right: 8),
                   child: TextButton(
-                    onPressed: () {
-                      // 사용자 프로필 수정 팝업 생성
-                      showProfileModifyDialog(context);
-                    },
+                    // 사용자 프로필 수정 팝업 생성
+                    onPressed: showProfileModifyDialog,
                     child: Text(
                       "수정하기",
                       style: TextStyle(
@@ -140,7 +131,6 @@ class ProfileScreen extends StatelessWidget {
                             BoxShadow(color: Colors.grey, blurRadius: 1, spreadRadius: 0.5),
                           ],
                           borderRadius: BorderRadius.circular(100),
-                          // border: Border.all(color: Colors.grey, width: 3)
                         ),
                         child: IconButton(
                           onPressed: () {
@@ -165,7 +155,8 @@ class ProfileScreen extends StatelessWidget {
             Container(
               margin: EdgeInsets.all(16),
               padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
+              decoration: BoxDecoration(
+                  border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
               child: Row(
                 children: [
                   Icon(
@@ -196,7 +187,8 @@ class ProfileScreen extends StatelessWidget {
             Container(
               margin: EdgeInsets.only(top: 16, left: 16, right: 16),
               padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
+              decoration: BoxDecoration(
+                  border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
               child: Row(
                 children: [
                   Icon(
@@ -223,8 +215,35 @@ class ProfileScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _getCheckBoxSetting1(context),
-                      _getCheckBoxSetting2(context),
+                      _getMarkerOption(
+                        context,
+                        text: "내 사진",
+                        setting: userConfig.showMyPhotos,
+                        corner: BorderRadius.only(topLeft: Radius.circular(25)),
+                      ),
+                      _getMarkerOption(
+                        context,
+                        text: "폴더 사진",
+                        setting: userConfig.showFolderPhotos,
+                        corner: BorderRadius.only(topRight: Radius.circular(25)),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _getMarkerOption(
+                        context,
+                        text: "주변 사진",
+                        setting: userConfig.showAroundPhotos,
+                        corner: BorderRadius.only(bottomLeft: Radius.circular(25)),
+                      ),
+                      _getMarkerOption(
+                        context,
+                        text: "대표 사진",
+                        setting: userConfig.showRepresentativePhotos,
+                        corner: BorderRadius.only(bottomRight: Radius.circular(25)),
+                      ),
                     ],
                   ),
                 ],
@@ -234,7 +253,8 @@ class ProfileScreen extends StatelessWidget {
             Container(
               margin: EdgeInsets.only(top: 16, left: 16, right: 16),
               padding: EdgeInsets.all(8),
-              decoration: BoxDecoration(border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
+              decoration: BoxDecoration(
+                  border: BorderDirectional(bottom: BorderSide(width: 1, color: Colors.grey))),
               child: Row(
                 children: [
                   Icon(
@@ -254,86 +274,28 @@ class ProfileScreen extends StatelessWidget {
             ),
             Padding(
               padding: EdgeInsets.all(4),
-              child: Row(
+              child: Wrap(
                 children: [
-                  TextButton(
-                      onPressed: () {
-                        showPasswordResetPopup(profileViewModel.email.value);
-                      },
-                      child: Row(
-                        children: [
-                          Icon(Icons.lock_reset),
-                          Text(
-                            "  비밀번호 재설정",
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 14,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      )),
-                  TextButton(
-                      onPressed: () {
-                        showSelectionDialog(
-                            context: context,
-                            positiveEvent: () async {
-                              final SharedPreferences preferences = await SharedPreferences.getInstance();
-                              await preferences.clear();
-                              Restart.restartApp();
-                            },
-                            negativeEvent: () {
-                              Get.back();
-                            },
-                            positiveMsg: "네",
-                            negativeMsg: "아니요",
-                            content: "로그아웃 하시겠습니까?");
-                      },
-                      child: Row(
-                        children: [
-                          Icon(Icons.exit_to_app),
-                          Text(
-                            "  로그아웃",
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 14,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      )),
-                  TextButton(
-                      onPressed: () {
-                        showSelectionDialog(
-                            context: context,
-                            positiveEvent: () async {
-                              final SharedPreferences preferences = await SharedPreferences.getInstance();
-                              await preferences.clear();
-                              // Restart.restartApp();
-                            },
-                            negativeEvent: () {
-                              Get.back();
-                            },
-                            positiveMsg: "네",
-                            negativeMsg: "아니요",
-                            content: "계정을 삭제하시겠습니까?");
-                      },
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete),
-                          Text(
-                            "  계정삭제",
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 14,
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      )),
+                  _getOptionButton(
+                    icon: Icons.lock_reset,
+                    text: "비밀번호 재설정",
+                    onPressed: showPasswordChangePopup,
+                  ),
+                  _getOptionButton(
+                    icon: Icons.exit_to_app,
+                    text: "로그아웃",
+                    onPressed: () => showSelectionDialog(
+                      context: context,
+                      content: "로그아웃 하시겠습니까?",
+                      positiveEvent: Get.find<LoginViewModel>().logout,
+                    ),
+                  ),
+                  _getOptionButton(
+                    icon: Icons.delete,
+                    text: "계정삭제",
+                    onPressed: () =>
+                        showWithdrawPopup(onDeleted: Get.find<LoginViewModel>().leaveApp),
+                  ),
                 ],
               ),
             ),
@@ -347,67 +309,48 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Widget _getOptionButton({
+    required IconData icon,
+    required String text,
+    required VoidCallback onPressed,
+  }) {
+    return TextButton(
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon),
+          Text(
+            "  $text",
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: 14,
+              fontFamily: "NotoSansKR",
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _getProfileWidget() {
-    // print("[INFO] get profile widget : ${profileViewModel.profilePhotoId.value}");
-    if (profileViewModel.profilePhotoId.value == null) {
+    final photo = profileViewModel.profilePhoto.value;
+    if (photo == null) {
       return Icon(
         Icons.person,
         size: 100,
         color: Colors.grey.shade300,
       );
     }
-
-    if (profileViewModel.profilePhoto.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(100),
-        child: Image.memory(
-          profileViewModel.profilePhoto,
-          fit: BoxFit.cover,
-          errorBuilder: (context, object, trace) {
-            return Container(
-                color: Colors.white,
-                child: Image.asset(
-                  'assets/images/picto_logo.png',
-                  fit: BoxFit.cover,
-                ));
-          },
-        ),
-      );
-    }
-
-    return FutureBuilder(
-      future: PhotoStoreApi().downloadPhoto(photoId: profileViewModel.profilePhotoId.value!, scale: 0.6),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          return Icon(
-            Icons.error,
-            size: 100,
-            color: Colors.red,
-          );
-        }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(100),
-          child: Image.memory(
-            snapshot.data!,
-            fit: BoxFit.cover,
-            errorBuilder: (context, object, trace) {
-              return Container(
-                  color: Colors.white,
-                  child: Image.asset(
-                    'assets/images/picto_logo.png',
-                    fit: BoxFit.cover,
-                  ));
-            },
-          ),
-        );
-      },
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(100),
+      child: PhotoImage(imageData: photo),
     );
   }
 
   void _showProfilePhotoBottomSheet(BuildContext context) {
+    final photos = folderViewModel.getMyPhotos();
     Get.bottomSheet(
       Container(
         height: MediaQuery.sizeOf(context).height * 0.8,
@@ -428,9 +371,7 @@ class ProfileScreen extends StatelessWidget {
                   child: Obx(
                     () => profileViewModel.selectedPictoMarker.value != null
                         ? TextButton(
-                            onPressed: () {
-                              profileViewModel.adaptProfile();
-                            },
+                            onPressed: profileViewModel.applyProfilePhoto,
                             child: Text(
                               "적용하기",
                               style: TextStyle(
@@ -457,16 +398,16 @@ class ProfileScreen extends StatelessWidget {
                 // 사진 리스트
               ],
             ),
-            _getProfilePhotos(context),
+            _getProfilePhotos(context, photos),
           ],
         ),
       ),
     );
   }
 
-  Widget _getProfilePhotos(BuildContext context) {
+  Widget _getProfilePhotos(BuildContext context, Future<List<PictoMarker>> photos) {
     return FutureBuilder(
-      future: folderViewModel.getPictoMarkersByName(folderName: "default"),
+      future: photos,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Row(
@@ -482,7 +423,7 @@ class ProfileScreen extends StatelessWidget {
             child: Text(
               "데이터를 조회할 수 없습니다...",
               style: TextStyle(
-                color: Colors.green,
+                color: Colors.grey,
                 fontFamily: "NotoSansKR",
                 fontWeight: FontWeight.w400,
               ),
@@ -495,7 +436,7 @@ class ProfileScreen extends StatelessWidget {
           height: MediaQuery.sizeOf(context).height * 0.45,
           child: GridView.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2, // 1개의 행에 항목을 3개씩
+              crossAxisCount: 2, // 1개의 행에 항목을 2개씩
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
               childAspectRatio: 0.8,
@@ -513,7 +454,7 @@ class ProfileScreen extends StatelessWidget {
   Widget _getProfilePhotoTile(PictoMarker marker, BuildContext context) {
     return GestureDetector(
       onTap: () {
-        profileViewModel.selectedProfilePhoto(marker: marker);
+        profileViewModel.selectProfilePhoto(marker);
       },
       child: Container(
         padding: EdgeInsets.all(3),
@@ -525,19 +466,10 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(
+                    child: PhotoImage(
+                      imageData: marker.imageData,
                       width: MediaQuery.sizeOf(context).width * 0.5,
                       height: MediaQuery.sizeOf(context).width * 0.5,
-                      marker.imageData!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, object, trace) {
-                        return Container(
-                            color: Colors.white,
-                            child: Image.asset(
-                              'assets/images/picto_logo.png',
-                              fit: BoxFit.cover,
-                            ));
-                      },
                     ),
                   ),
                   Text(
@@ -562,7 +494,8 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             Obx(() => Positioned(
-                  child: profileViewModel.selectedPictoMarker.value?.photo.photoId == marker.photo.photoId
+                  child: profileViewModel.selectedPictoMarker.value?.photo.photoId ==
+                          marker.photo.photoId
                       ? Icon(
                           Icons.check_box,
                           color: AppConfig.mainColor,
@@ -580,184 +513,47 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _getCheckBoxSetting1(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          padding: EdgeInsets.only(top: 5, left: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.only(topLeft: Radius.circular(25)),
-            border: BorderDirectional(
-              end: BorderSide(color: Colors.grey, width: 0.5),
-              bottom: BorderSide(color: Colors.grey, width: 0.5),
+  Widget _getMarkerOption(
+    BuildContext context, {
+    required String text,
+    required RxBool setting,
+    required BorderRadius corner,
+  }) {
+    return Container(
+      padding: EdgeInsets.only(top: 5, bottom: 5, left: 8),
+      decoration: BoxDecoration(
+        borderRadius: corner,
+        border: Border.all(color: Colors.grey, width: 0.5),
+      ),
+      width: MediaQuery.sizeOf(context).width * 0.4,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 14,
+                fontFamily: "NotoSansKR",
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          width: MediaQuery.sizeOf(context).width * 0.4,
-          child: Row(
-            children: [
-              Expanded(
-                flex: 1,
-                child: Text(
-                  "내 사진",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w500,
+          Expanded(
+            child: Obx(() => Checkbox(
+                  activeColor: AppConfig.mainColor,
+                  value: setting.value,
+                  onChanged: (_) => userConfig.toggle(setting),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                ),
-              ),
-              Expanded(
-                flex: 1,
-                child: Obx(() => Checkbox(
-                      activeColor: AppConfig.mainColor,
-                      value: userConfig.showMyPhotos.value,
-                      onChanged: (checkValue) {
-                        userConfig.toggleShowMyPhotos();
-                      },
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      side: const BorderSide(
-                        color: Colors.grey,
-                        width: 1,
-                      ),
-                    )),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: EdgeInsets.only(bottom: 5, left: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.only(bottomLeft: Radius.circular(25)),
-            border: BorderDirectional(
-              end: BorderSide(color: Colors.grey, width: 0.5),
-              top: BorderSide(color: Colors.grey, width: 0.5),
-            ),
-          ),
-          width: MediaQuery.sizeOf(context).width * 0.4,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "주변 사진",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w500,
+                  side: const BorderSide(
+                    color: Colors.grey,
+                    width: 1,
                   ),
-                ),
-              ),
-              Expanded(
-                child: Obx(() => Checkbox(
-                      activeColor: AppConfig.mainColor,
-                      value: userConfig.showAroundPhotos.value,
-                      onChanged: (checkValue) {
-                        userConfig.toggleShowAroundPhotos();
-                      },
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      side: const BorderSide(
-                        color: Colors.grey,
-                        width: 1,
-                      ),
-                    )),
-              ),
-            ],
+                )),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _getCheckBoxSetting2(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Container(
-          padding: EdgeInsets.only(top: 5, left: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.only(topRight: Radius.circular(25)),
-            border: BorderDirectional(
-              start: BorderSide(color: Colors.grey, width: 0.5),
-              bottom: BorderSide(color: Colors.grey, width: 0.5),
-            ),
-          ),
-          width: MediaQuery.sizeOf(context).width * 0.4,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "폴더 사진",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Obx(() => Checkbox(
-                      activeColor: AppConfig.mainColor,
-                      value: userConfig.showFolderPhotos.value,
-                      onChanged: (checkValue) {
-                        userConfig.toggleShowFolderPhotos();
-                      },
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      side: const BorderSide(
-                        color: Colors.grey,
-                        width: 1,
-                      ),
-                    )),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: EdgeInsets.only(bottom: 5, left: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.only(bottomRight: Radius.circular(25)),
-            border: BorderDirectional(
-              start: BorderSide(color: Colors.grey, width: 0.5),
-              top: BorderSide(color: Colors.grey, width: 0.5),
-            ),
-          ),
-          width: MediaQuery.sizeOf(context).width * 0.4,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "대표 사진",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Obx(() => Checkbox(
-                      activeColor: AppConfig.mainColor,
-                      value: userConfig.showRepresentativePhotos.value,
-                      onChanged: (checkValue) {
-                        userConfig.toggleShowRepresentativePhotos();
-                      },
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      side: const BorderSide(
-                        color: Colors.grey,
-                        width: 1,
-                      ),
-                    )),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

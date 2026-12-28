@@ -1,80 +1,105 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
-import 'package:get/get_core/src/get_main.dart';
+import 'package:picto_frontend/services/auth_session.dart';
+import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 
+/// 공유 폴더 초대를 알리는 푸시 알림
+///
+/// Firebase 설정(google-services.json)이 없으면 푸시 알림만 꺼지고 앱은 그대로 동작한다.
 class PushNotification {
-  static final _firebaseMessaging = FirebaseMessaging.instance;
-  static final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
-      FlutterLocalNotificationsPlugin();
-  static String? _token;
+  static const _channel = AndroidNotificationChannel(
+    'high_importance_channel', // AndroidManifest.xml에 적은 채널과 같아야 한다.
+    '초대 알림', // 설정에 보일 채널명
+    description: '공유 폴더에 초대받으면 알려 줍니다.', // 설정에 보일 채널 설명
+    importance: Importance.max,
+  );
+  static final _localNotifications = FlutterLocalNotificationsPlugin();
 
-  //권한 요청
-  static Future init() async {
-    await _firebaseMessaging.requestPermission(
-      alert: true,
-      announcement: true,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      provisional: false,
-      sound: true,
+  static bool _enabled = false;
+
+  // 로그인하고 지도까지 열린 뒤에만 초대 화면을 열 수 있다.
+  static bool _appReady = false;
+  static bool _hasPendingInvitation = false;
+
+  static Future<void> init() async {
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {
+      return;
+    }
+    _enabled = true;
+
+    await _localNotifications.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(),
+      ),
+      onDidReceiveNotificationResponse: (_) => _openInvitations(),
     );
-    _token = await _firebaseMessaging.getToken(); //토큰 얻기
-    print("device token: ${_token ?? "emp"}");
-  }
-
-//   flutter_local_notifications 패키지 관련 초기화
-  static Future localNotiInit() async {
-    // initialise the plugin. app_icon needs to be a added as a drawable resource to the Android head project
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-    final DarwinInitializationSettings initializationSettingsDarwin = DarwinInitializationSettings(
-        // onDidReceiveLocalNotification: (id, title, body, payload) => null,
-        );
-    final LinuxInitializationSettings initializationSettingsLinux =
-        LinuxInitializationSettings(defaultActionName: 'Open notification');
-    final InitializationSettings initializationSettings = InitializationSettings(
-        android: initializationSettingsAndroid,
-        iOS: initializationSettingsDarwin,
-        linux: initializationSettingsLinux);
-    _flutterLocalNotificationsPlugin.initialize(initializationSettings,
-        onDidReceiveNotificationResponse: onNotificationTap,
-        onDidReceiveBackgroundNotificationResponse: onNotificationTap);
-
-    const AndroidNotificationChannel androidNotificationChannel = AndroidNotificationChannel(
-      'high_importance_channel', // 임의의 id
-      'High Importance Notifications', // 설정에 보일 채널명
-      description: 'This channel is used for important notifications.', // 설정에 보일 채널 설명
-      importance: Importance.max,
-    );
-
-    // Notification Channel을 디바이스에 생성
-    await _flutterLocalNotificationsPlugin
+    await _localNotifications
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(androidNotificationChannel);
+        ?.createNotificationChannel(_channel);
+
+    // 앱을 보고 있을 때 온 알림은 직접 띄워야 한다.
+    FirebaseMessaging.onMessage.listen(_show);
+    // 백그라운드에 있던 앱을 알림을 눌러서 연 경우
+    FirebaseMessaging.onMessageOpenedApp.listen((_) => _openInvitations());
+    // 꺼져 있던 앱을 알림을 눌러서 연 경우
+    if (await FirebaseMessaging.instance.getInitialMessage() != null) _openInvitations();
+    FirebaseMessaging.instance.onTokenRefresh.listen((token) {
+      if (AuthSession().isLoggedIn) FolderManagerApi().saveFcmToken(token).ignore();
+    });
   }
 
-//   포그라운드로 알림을 받아서 알림을 탭했을 때 페이지 이동
-  static void onNotificationTap(NotificationResponse notificationResponse) {
-    Get.toNamed("/folder/invite", arguments: notificationResponse);
+  /// 로그인해서 지도가 열리면 부른다. 이 기기로 알림을 받고, 기다리던 초대가 있으면 보여준다.
+  static Future<void> onAppReady() async {
+    _appReady = true;
+    if (_hasPendingInvitation) _openInvitations();
+    if (!_enabled) return;
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) await FolderManagerApi().saveFcmToken(token);
+    } catch (_) {
+      // 알림을 못 받아도 앱의 다른 기능은 쓸 수 있다.
+    }
   }
 
-  //   포그라운드에서 푸시 알림을 전송받기 위한 패키지 푸시 알림 발송
-  static Future showSimpleNotification({
-    required String title,
-    required String body,
-    required String payload,
-  }) async {
-    const AndroidNotificationDetails androidNotificationDetails = AndroidNotificationDetails(
-        'pomo_timer_alarm_1', 'pomo_timer_alarm',
-        channelDescription: '',
-        importance: Importance.max,
-        priority: Priority.high,
-        ticker: 'ticker');
-    const NotificationDetails notificationDetails =
-        NotificationDetails(android: androidNotificationDetails);
-    await _flutterLocalNotificationsPlugin.show(0, title, body, notificationDetails,
-        payload: payload);
+  /// 로그아웃하면 더는 이 기기로 알림을 보내지 않게 한다.
+  static Future<void> unregister() async {
+    if (!_enabled) return;
+    try {
+      await FolderManagerApi().saveFcmToken("").timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // 서버에 닿지 못해도 로그아웃은 할 수 있어야 한다.
+    }
+  }
+
+  static void onLeave() => _appReady = false;
+
+  static void _openInvitations() {
+    _hasPendingInvitation = !_appReady;
+    if (_appReady) Get.toNamed("/folder/invite");
+  }
+
+  static Future<void> _show(RemoteMessage message) async {
+    final notification = message.notification;
+    if (notification == null) return;
+    await _localNotifications.show(
+      0,
+      notification.title,
+      notification.body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channel.id,
+          _channel.name,
+          channelDescription: _channel.description,
+          importance: Importance.max,
+          priority: Priority.high,
+        ),
+      ),
+    );
   }
 }

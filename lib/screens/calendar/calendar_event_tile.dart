@@ -1,18 +1,12 @@
-import 'dart:typed_data';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get/get_utils/get_utils.dart';
 import 'package:picto_frontend/config/app_config.dart';
+import 'package:picto_frontend/screens/calendar/calendar_event.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/photo/open_photo.dart';
 import 'package:picto_frontend/services/photo_store_service/photo_store_api.dart';
 import 'package:picto_frontend/utils/functions.dart';
-
-import '../../models/photo.dart';
-import '../../models/user.dart';
-import '../../services/user_manager_service/user_api.dart';
-import 'calendar_event.dart';
+import 'package:picto_frontend/widgets/photo_image.dart';
 
 class CalendarEventTile extends StatelessWidget {
   const CalendarEventTile({super.key, required this.event});
@@ -27,7 +21,6 @@ class CalendarEventTile extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            // strokeAlign: BorderSide.strokeAlignCenter,
             width: 1,
             color: Colors.grey.shade400,
           ),
@@ -36,8 +29,8 @@ class CalendarEventTile extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          // 사용자 프로필
-          _getPhotoTile(context: context, photoId: event.photoId, data: event.data),
+          // 사진
+          _getPhotoTile(context),
           Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -100,7 +93,7 @@ class CalendarEventTile extends StatelessWidget {
                     fontSize: 12),
               ),
               Text(
-                " ${event.folderNames}",
+                " ${event.folderNames.join(', ')}",
                 style: TextStyle(
                     fontFamily: 'NotoSansKR',
                     fontWeight: FontWeight.w600, // Bold
@@ -113,102 +106,39 @@ class CalendarEventTile extends StatelessWidget {
     );
   }
 
-  Widget _getPhotoTile(
-      {required int photoId, required Uint8List? data, required BuildContext context}) {
-    if (data == null) {
-      return FutureBuilder(
-        future: PhotoStoreApi().downloadPhoto(photoId: photoId, scale: 0.3),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return SizedBox(
-              height: MediaQuery.sizeOf(context).width * 0.2,
-              width: MediaQuery.sizeOf(context).width * 0.2,
-              child: Center(
-                child: SizedBox(
-                    height: MediaQuery.sizeOf(context).width * 0.05,
-                    width: MediaQuery.sizeOf(context).width * 0.05,
-                    child: CircularProgressIndicator(
-                      color: Colors.grey,
-                      strokeWidth: 1,
-                    )),
-              ),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Image.asset(
-              "/assets/images/picto_logo.png",
-              fit: BoxFit.cover,
-            );
-          }
-
-          return GestureDetector(
-            onTap: () async {
-              final folderViewModel = Get.find<FolderViewModel>();
-              User? user = await UserManagerApi().getUserByUserId(userId: (event.ownerId));
-              BoxFit fit = await determineFit(snapshot.data!);
-              Photo? photo = folderViewModel.getPhoto(photoId: event.photoId);
-              if (photo == null) return;
-              Get.toNamed("/photo", arguments: {
-                "user": user!,
-                "photo": photo,
-                "data": data,
-                "fit": fit,
-              });
-            },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(100),
-              child: Image.memory(
-                snapshot.data!,
-                fit: BoxFit.cover,
-                height: MediaQuery.sizeOf(context).width * 0.2,
-                width: MediaQuery.sizeOf(context).width * 0.2,
-                errorBuilder: (context, object, trace) {
-                  return Image.asset(
-                    "assets/images/picto_logo.png",
-                    fit: BoxFit.cover,
-                    height: MediaQuery.sizeOf(context).width * 0.2,
-                    width: MediaQuery.sizeOf(context).width * 0.2,
-                  );
-                },
+  Widget _getPhotoTile(BuildContext context) {
+    final size = MediaQuery.sizeOf(context).width * 0.2;
+    return FutureBuilder(
+      future: PhotoStoreApi().downloadPhoto(photoId: event.photoId, scale: 0.3),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return SizedBox(
+            height: size,
+            width: size,
+            child: Center(
+              child: SizedBox(
+                height: size / 4,
+                width: size / 4,
+                child: CircularProgressIndicator(
+                  color: Colors.grey,
+                  strokeWidth: 1,
+                ),
               ),
             ),
           );
-        },
-      );
-    }
+        }
 
-    return GestureDetector(
-      onTap: () async {
-        final folderViewModel = Get.find<FolderViewModel>();
-        User? user = await UserManagerApi().getUserByUserId(userId: (event.ownerId));
-        BoxFit fit = await determineFit(data);
-        Photo? photo = folderViewModel.getPhoto(photoId: event.photoId);
-        if (photo == null) return;
-        Get.toNamed("/photo", arguments: {
-          "user": user!,
-          "photo": photo,
-          "data": data,
-          "fit": fit,
-        });
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(100),
-        child: Image.memory(
-          data,
-          fit: BoxFit.cover,
-          height: MediaQuery.sizeOf(context).width * 0.2,
-          width: MediaQuery.sizeOf(context).width * 0.2,
-          errorBuilder: (context, object, trace) {
-            return Image.asset(
-              "assets/images/picto_logo.png",
-              fit: BoxFit.cover,
-              height: MediaQuery.sizeOf(context).width * 0.2,
-              width: MediaQuery.sizeOf(context).width * 0.2,
-            );
+        return GestureDetector(
+          onTap: () {
+            final photo = Get.find<FolderViewModel>().getPhoto(photoId: event.photoId);
+            if (photo != null) openPhoto(photo);
           },
-        ),
-      ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(100),
+            child: PhotoImage(imageData: snapshot.data, height: size, width: size),
+          ),
+        );
+      },
     );
   }
 }
