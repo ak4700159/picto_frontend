@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:image_picker/image_picker.dart';
+import 'package:picto_frontend/models/photo.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart';
 import 'package:picto_frontend/screens/upload/upload_request.dart';
@@ -11,17 +12,19 @@ import 'package:picto_frontend/services/pre_processor_service/processor_api.dart
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-import '../../models/photo.dart';
-
 class UploadViewModel extends GetxController {
   final ImagePicker _picker = ImagePicker();
 
   // 갤러리에서 고른 사진
   final Rxn<XFile> selectedImage = Rxn();
+
+  // 다른 사용자의 지도에도 보여줄지. 모르고 공유하지 않도록 사진마다 끈 채로 시작한다.
+  final RxBool isShared = false.obs;
   final RxBool isLoading = false.obs;
 
-  // 저장해 둔 위치(액자)
+  // 저장한 위치(액자)
   final RxList<Photo> frames = <Photo>[].obs;
+
   // 사진을 올릴 위치로 고른 액자. 현재 위치로 올릴 때는 null
   final Rxn<Photo> selectedFrame = Rxn();
 
@@ -31,7 +34,7 @@ class UploadViewModel extends GetxController {
   }
 
   // 고른 사진을 검사 서버로 보내 저장한다.
-  Future<void> savePhoto({required bool isShared}) async {
+  Future<void> savePhoto() async {
     final image = selectedImage.value;
     if (image == null || isLoading.value) return;
     final frame = selectedFrame.value;
@@ -39,8 +42,7 @@ class UploadViewModel extends GetxController {
         ? LatLng(frame.lat, frame.lng)
         : Get.find<GoogleMapViewModel>().currentPosition.value;
     if (position == null) {
-      _closeDialog();
-      showErrorPopup("현재 위치를 알 수 없습니다. 위치 권한을 켜거나 등록된 위치를 골라주세요.");
+      showErrorPopup("현재 위치를 알 수 없습니다. 위치 권한을 켜거나 저장한 위치를 골라주세요.");
       return;
     }
 
@@ -52,16 +54,14 @@ class UploadViewModel extends GetxController {
           lat: position.latitude,
           lng: position.longitude,
           frameActive: false,
-          sharedActive: isShared,
+          sharedActive: isShared.value,
         ),
         filePath: image.path,
       );
-      _closeDialog();
       removeSelectedPhoto();
-      showMsgPopup("사진 저장에 성공했습니다!");
+      showMsgPopup("사진을 올렸습니다.");
     } on DioException catch (e) {
-      _closeDialog();
-      showErrorPopup(errorMessage(e, "사진을 저장하지 못했습니다."));
+      showErrorPopup(errorMessage(e, "사진을 올리지 못했습니다."));
       return;
     } finally {
       isLoading.value = false;
@@ -72,11 +72,6 @@ class UploadViewModel extends GetxController {
     await _showUploadedPhoto();
   }
 
-  // 올리는 사이에 사용자가 창을 이미 닫았을 수도 있다.
-  void _closeDialog() {
-    if (Get.isDialogOpen ?? false) Get.back();
-  }
-
   // 새 사진을 폴더와 지도에 보여준다.
   Future<void> _showUploadedPhoto() async {
     final folderViewModel = Get.find<FolderViewModel>();
@@ -85,19 +80,21 @@ class UploadViewModel extends GetxController {
     await Get.find<GoogleMapViewModel>().loadPhotos();
   }
 
-  // 고른 사진과 위치를 비운다.
+  // 고른 사진과 위치, 공유 여부를 처음으로 되돌린다.
   void removeSelectedPhoto() {
     selectedImage.value = null;
     selectedFrame.value = null;
+    isShared.value = false;
   }
 
   Future<void> loadFrames() async {
-    frames.value = await PhotoStoreApi().getFrames();
-  }
-
-  // 액자를 고르거나, 고른 액자를 다시 눌러 취소한다.
-  void toggleFrame(Photo frame) {
-    selectedFrame.value = selectedFrame.value == frame ? null : frame;
+    // 다른 계정으로 로그인했을 수 있으므로 새로 받을 때까지 보여주지 않는다.
+    frames.clear();
+    try {
+      frames.value = await PhotoStoreApi().getFrames();
+    } finally {
+      if (!frames.contains(selectedFrame.value)) selectedFrame.value = null;
+    }
   }
 
   Future<void> removeFrame(int photoId) async {
@@ -106,7 +103,7 @@ class UploadViewModel extends GetxController {
       if (selectedFrame.value?.photoId == photoId) selectedFrame.value = null;
       frames.removeWhere((frame) => frame.photoId == photoId);
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "등록된 위치를 삭제하지 못했습니다."));
+      showErrorPopup(errorMessage(e, "저장한 위치를 삭제하지 못했습니다."));
     }
   }
 }

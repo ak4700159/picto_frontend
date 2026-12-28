@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:picto_frontend/models/comfyui_result_photo.dart';
 import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/screens/comfyui/edited_photo.dart';
+import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/widgets/section_title.dart';
 
 /// 최근 결과 사진 목록(최신순)
 class RecentResultPhotos extends StatelessWidget {
@@ -11,76 +14,79 @@ class RecentResultPhotos extends StatelessWidget {
   final ComfyuiPhotoType type;
 
   @override
-  Widget build(BuildContext context) => Obx(() => _getPhotos(context));
-
-  Widget _getPhotos(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
-    final width = MediaQuery.sizeOf(context).width;
-    final comfyuiViewModel = Get.find<ComfyuiViewModel>();
-    // 최신순 정렬
-    var photos = comfyuiViewModel.previousPhotos.where((p) => p.type == type).toList();
-    photos.sort((a, b) => b.createdTime.compareTo(a.createdTime));
-    return photos.isEmpty
-        ? SizedBox(
-            height: height * 0.05,
-            child: Center(
-              child: Text(
-                "조회된 사진이 없습니다.",
-                style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w400),
+  Widget build(BuildContext context) {
+    final viewModel = Get.find<ComfyuiViewModel>();
+    final textTheme = Theme.of(context).textTheme;
+    return Obx(() {
+      final photos = viewModel.previousPhotos.where((photo) => photo.type == type).toList()
+        ..sort((a, b) => b.createdTime.compareTo(a.createdTime));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionTitle(
+            "최근 결과",
+            count: photos.isEmpty ? null : photos.length,
+            trailing: Text(
+              "${ComfyuiViewModel.maxResults}장까지 저장돼요",
+              style: textTheme.bodySmall,
+            ),
+          ),
+          if (photos.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+              child: Text("아직 편집한 사진이 없어요.", style: textTheme.bodySmall),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+              child: Row(
+                spacing: 10,
+                children: [
+                  for (final photo in photos)
+                    _ResultTile(key: ValueKey(photo.createdTime), photo: photo),
+                ],
               ),
             ),
-          )
-        : SizedBox(
-            height: height * 0.25,
-            width: width,
-            child: GridView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: photos.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 1,
-                  crossAxisSpacing: 0,
-                  mainAxisSpacing: 0,
-                  childAspectRatio: 1.2),
-              itemBuilder: (context, idx) {
-                return Container(
-                  padding: EdgeInsets.only(left: 4, right: 4, top: 12, bottom: 12),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: width * 0.4,
-                        width: width * 0.4,
-                        child: GestureDetector(
-                          onTap: () {
-                            Get.toNamed('/comfyui/photo', arguments: {
-                              "data": photos[idx].data,
-                            });
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(30),
-                            child: Image.memory(
-                              photos[idx].data,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        formatDateKorean(photos[idx].createdTime),
-                        style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey,
-                            fontFamily: "NotoSansKR",
-                            fontWeight: FontWeight.w400),
-                      )
-                    ],
-                  ),
-                );
-              },
+        ],
+      );
+    });
+  }
+}
+
+class _ResultTile extends StatelessWidget {
+  const _ResultTile({super.key, required this.photo});
+
+  final ComfyuiResultPhoto photo;
+
+  static const double _size = 112;
+
+  @override
+  Widget build(BuildContext context) {
+    final createdAt = DateTime.fromMillisecondsSinceEpoch(photo.createdTime);
+    return MergeSemantics(
+      child: Column(
+        children: [
+          Material(
+            color: PictoColors.surface,
+            borderRadius: PictoRadius.medium,
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox.square(
+              dimension: _size,
+              child: InkWell(
+                onTap: () => Get.toNamed('/comfyui/photo', arguments: {"data": photo.data}),
+                // 칸을 꽉 채우므로 길쭉한 사진의 짧은 쪽도 흐려지지 않게 두 배로 푼다.
+                child: EditedPhoto(photo.data, maxSize: _size * 2, fit: BoxFit.cover),
+              ),
             ),
-          );
+          ),
+          const SizedBox(height: 6),
+          Text(
+            DateFormat("M월 d일 HH:mm").format(createdAt),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }

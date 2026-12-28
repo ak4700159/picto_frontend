@@ -1,42 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:picto_frontend/models/comfyui_result_photo.dart';
+import 'package:picto_frontend/screens/comfyui/edit_tab.dart';
 import 'package:picto_frontend/theme.dart';
-import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
-import 'package:picto_frontend/screens/comfyui/remove_screen.dart';
-import 'package:picto_frontend/screens/comfyui/upscaling_screen.dart';
 
-class ComfyuiScreen extends StatefulWidget {
+/// 사진 편집: 화질 높이기와 지우기
+class ComfyuiScreen extends StatelessWidget {
   const ComfyuiScreen({super.key});
-
-  @override
-  State<ComfyuiScreen> createState() => _ComfyuiScreenState();
-}
-
-class _ComfyuiScreenState extends State<ComfyuiScreen> with SingleTickerProviderStateMixin {
-  final comfyuiViewModel = Get.find<ComfyuiViewModel>();
-  final tabBars = [
-    Tab(text: "업스케일링"),
-    Tab(text: "불필요한 영역 제거"),
-  ];
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: tabBars.length,
-      vsync: this,
-    );
-    _tabController.addListener(() {
-      comfyuiViewModel.reset();
-    });
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,42 +13,30 @@ class _ComfyuiScreenState extends State<ComfyuiScreen> with SingleTickerProvider
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-            backgroundColor: Colors.white,
-            title: Text(
-              "ComfyUI",
-              style: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontWeight: FontWeight.w800,
-                fontSize: 20,
-                color: PictoColors.primary,
-              ),
-            ),
-            automaticallyImplyLeading: false,
-            centerTitle: true,
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.grey,
-              indicator: BoxDecoration(
-                color: PictoColors.primary,
-              ),
-              indicatorColor: Colors.white,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.grey,
-              labelStyle: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.black,
-              ),
-              tabs: tabBars,
-            )),
-        body: TabBarView(
-          physics: const NeverScrollableScrollPhysics(),
-          controller: _tabController,
+          automaticallyImplyLeading: false,
+          centerTitle: false,
+          titleSpacing: pagePadding,
+          title: const Text("사진 편집"),
+          bottom: const TabBar(tabs: [Tab(text: "화질 높이기"), Tab(text: "지우기")]),
+        ),
+        body: const TabBarView(
+          // 결과 사진을 좌우로 밀어 비교하므로 탭은 눌러서만 바꾼다.
+          physics: NeverScrollableScrollPhysics(),
           children: [
-            UpscalingScreen(),
-            RemoveScreen(),
+            EditTab(
+              type: ComfyuiPhotoType.upscaling,
+              description: "작거나 흐린 사진을 크고 또렷하게 만들어요.",
+              actionText: "화질 높이기",
+              progressText: "화질을 높이고 있어요",
+              duration: "1~2분",
+            ),
+            EditTab(
+              type: ComfyuiPhotoType.removing,
+              description: "사진에 함께 찍힌 사람이나 물건을 지워요.",
+              actionText: "지우기",
+              progressText: "사진에서 지우고 있어요",
+              duration: "5~6분",
+            ),
           ],
         ),
       ),
