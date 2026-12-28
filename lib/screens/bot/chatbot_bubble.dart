@@ -1,542 +1,379 @@
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/models/chatbot_msg.dart';
+import 'package:picto_frontend/models/photo_data.dart';
+import 'package:picto_frontend/screens/bot/chatbot_photo.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/utils/popup.dart';
 
-import '../../utils/popup.dart';
-
+/// 대화의 말 하나. 답변의 종류마다 다른 모양으로 보여준다.
 class ChatbotBubble extends StatelessWidget {
-  final ChatbotMsg msg;
-  final ChatbotMsg? preMsg;
-  final chatbotViewModel = Get.find<ChatbotViewModel>();
-  final promptBetweenHeight = 35.0;
+  const ChatbotBubble({super.key, required this.msg, this.preMsg});
 
-  ChatbotBubble({super.key, required this.msg, required this.preMsg});
+  final ChatbotMsg msg;
+
+  /// 바로 앞의 말. 비교한 두 사진은 답변이 아니라 내 질문에 들어 있다.
+  final ChatbotMsg? preMsg;
 
   @override
   Widget build(BuildContext context) {
-    return _getChatBubbleByStatus(context);
-  }
-
-  Widget _getChatBubbleByStatus(BuildContext context) {
     return switch (msg.status) {
-      ChatbotStatus.sending => _getSendingWidget(context),
-      ChatbotStatus.isMe => _getIsMeWidget(context),
-      ChatbotStatus.analysis => _getAnalysisWidget(context),
-      ChatbotStatus.intro => _getIntroWidget(context, msg.content),
-      ChatbotStatus.compare => _getCompareWidget(context),
-      ChatbotStatus.recommend => _getRecommendWidget(context)
+      ChatbotStatus.sending => const WaitingBubble(),
+      ChatbotStatus.isMe => _MyBubble(msg),
+      ChatbotStatus.intro => _TextAnswer(msg),
+      ChatbotStatus.analysis => _AnalysisAnswer(msg),
+      ChatbotStatus.compare => _CompareAnswer(msg, photos: preMsg?.images ?? const []),
+      ChatbotStatus.recommend => _RecommendAnswer(msg),
     };
   }
+}
 
-  // 텍스트 전송중일 때
-  Widget _getSendingWidget(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(12.0),
-        child: SizedBox(
-          height: height * 0.1,
-          child: Column(
-            children: [
-              AnimatedTextKit(
-                repeatForever: true,
-                animatedTexts: [
-                  FadeAnimatedText(
-                    "픽토리가 채팅을 읽고 있어요!",
-                    textStyle: TextStyle(
-                      fontSize: 14,
-                      color: Colors.black,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+/// 답을 기다리는 동안 보여준다.
+class WaitingBubble extends StatelessWidget {
+  const WaitingBubble({super.key});
 
-  // 내가 보낸 채팅
-  Widget _getIsMeWidget(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // 사진 있으면 사진 처리
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+  @override
+  Widget build(BuildContext context) {
+    return _Answer(children: [
+      _Bubble(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
           children: [
-            if (msg.images.isNotEmpty)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: msg.images
-                      .map((image) => Padding(
-                            padding: const EdgeInsets.only(left: 8.0, top: 8.0),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: GestureDetector(
-                                onTap: () {
-                                  if (image.photoId != null) {
-                                    chatbotViewModel.selectOtherPhoto(image.photoId!);
-                                  }
-                                },
-                                child: SizedBox(
-                                  width: 120,
-                                  height: 120,
-                                  child: Image.memory(
-                                    image.data,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 300,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ))
-                      .toList(),
-                ),
+            const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            Flexible(
+              child: Text(
+                "답을 쓰고 있어요",
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
               ),
-            Row(
-              children: [
-                Container(
-                  constraints: BoxConstraints(
-                    maxWidth: width * 0.7, // 최대 너비 제한
-                  ),
-                  margin: const EdgeInsets.all(2),
-                  padding: const EdgeInsets.all(12.0),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade200,
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(30),
-                      topRight: Radius.circular(5),
-                      bottomLeft: Radius.circular(30),
-                      bottomRight: Radius.circular(30),
-                    ),
-                  ),
-                  child: Text(
-                    overflow: TextOverflow.visible,
-                    msg.content,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: PictoColors.primary,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w300,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
-      ],
-    );
-  }
-
-  // 분석 프롬프트
-  Widget _getAnalysisWidget(BuildContext context) {
-    final parts = msg.content.split("=== 촬영 가이드라인 ===");
-    if (parts.length < 2) {
-      return _getIntroWidget(context, msg.content);
-    }
-    String analysisMsg = convertNaturalKorean(parts[0].trimRight().split('\n').skip(2).join('\n'));
-    String guideMsg = convertNaturalKorean(parts[1].trim());
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Expanded(
-          flex: 2,
-          child: _getPictory(),
-        ),
-        Expanded(
-          flex: 8,
-          child: Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: msg.isMe ? Colors.grey : PictoColors.primary,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(5),
-                    topRight: Radius.circular(30),
-                    bottomLeft: Radius.circular(30),
-                    bottomRight: Radius.circular(30),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    _buildStyledTextByStructure(analysisMsg),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4.0, bottom: 16.0),
-                child: TextButton(
-                  onPressed: () {
-                    showGuidePopup(guideMsg);
-                  },
-                  style: TextButton.styleFrom(
-                    shadowColor: Colors.grey,
-                    elevation: 2,
-                    backgroundColor: Colors.grey.shade200,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                  ),
-                  child: Text(
-                    "가이드라인 보기",
-                    style: TextStyle(
-                      wordSpacing: 2,
-                      letterSpacing: 0.5,
-                      fontSize: 12,
-                      color: Colors.black,
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: promptBetweenHeight),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 기본 프롬프트
-  Widget _getIntroWidget(BuildContext context, String prompt) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // 픽토리 로고
-        Expanded(
-          flex: 2,
-          child: _getPictory(),
-        ),
-        // 픽토리 채팅 내용
-        Expanded(
-          flex: 8,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (msg.images.isNotEmpty)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisAlignment: msg.isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-                    children: msg.images
-                        .map((image) => Padding(
-                              padding: const EdgeInsets.only(left: 8.0, top: 8.0),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    if (image.photoId != null) {
-                                      chatbotViewModel.selectOtherPhoto(image.photoId!);
-                                    }
-                                  },
-                                  child: SizedBox(
-                                    width: 120,
-                                    height: 120,
-                                    child: Image.memory(
-                                      image.data,
-                                      fit: BoxFit.cover,
-                                      cacheWidth: 300,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ))
-                        .toList(),
-                  ),
-                ),
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: msg.isMe ? Colors.grey : PictoColors.primary,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(5),
-                    topRight: Radius.circular(30),
-                    bottomLeft: Radius.circular(30),
-                    bottomRight: Radius.circular(30),
-                  ),
-                ),
-                child: Text(
-                  msg.content,
-                  style: TextStyle(
-                    wordSpacing: 2,
-                    letterSpacing: 0.5,
-                    fontSize: 12,
-                    color: Colors.white,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w300,
-                  ),
-                  overflow: TextOverflow.visible,
-                  maxLines: 99,
-                ),
-              ),
-              SizedBox(height: promptBetweenHeight),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 비교 프롬프트
-  Widget _getCompareWidget(BuildContext context) {
-    List<String> blocks = msg.content.split('\n\n');
-    if (blocks.length < 3) {
-      return _getIntroWidget(context, msg.content);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Expanded(
-          flex: 2,
-          child: _getPictory(),
-        ),
-        Expanded(
-          flex: 8,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: _getCompareWidgetList(context),
-                ),
-              ),
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: PictoColors.primary,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(5),
-                    topRight: Radius.circular(30),
-                    bottomLeft: Radius.circular(30),
-                    bottomRight: Radius.circular(30),
-                  ),
-                ),
-                child: Text(
-                  convertNaturalKorean(_trimBlock(blocks[2])),
-                  style: TextStyle(
-                    wordSpacing: 2,
-                    letterSpacing: 0.5,
-                    fontSize: 12,
-                    color: Colors.white,
-                    fontFamily: "NotoSansKR",
-                    fontWeight: FontWeight.w300,
-                  ),
-                  overflow: TextOverflow.visible,
-                  maxLines: 99,
-                ),
-              ),
-              SizedBox(height: promptBetweenHeight),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // 사진 추천 프롬프트
-  Widget _getRecommendWidget(BuildContext context) {
-    List<Widget> result = [];
-    result.add(_getPictory());
-    result.addAll(msg.images
-        .map((image) => Padding(
-              padding: const EdgeInsets.only(left: 8.0, top: 8.0),
-              child: Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: GestureDetector(
-                      onTap: () {
-                        if (image.photoId != null) {
-                          chatbotViewModel.selectOtherPhoto(image.photoId!);
-                        }
-                      },
-                      child: SizedBox(
-                        width: MediaQuery.sizeOf(context).width * 0.8,
-                        height: MediaQuery.sizeOf(context).width * 0.8,
-                        child: Image.memory(
-                          image.data,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.8,
-                    child: Text(
-                      image.content ?? "",
-                      maxLines: 2,
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontSize: 11,
-                        fontWeight: FontWeight.w300,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: promptBetweenHeight),
-                ],
-              ),
-            ))
-        .toList());
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: result,
       ),
-    );
+    ]);
   }
+}
 
-  // 블록에서 첫 줄 제거 함수
-  String _trimBlock(String block) {
-    List<String> lines = block.trim().split('\n');
-    if (lines.length <= 1) return ''; // 내용이 없다면 빈 문자열
-    return lines.sublist(1).join('\n'); // 첫 줄 제외하고 다시 합침
-  }
+class _MyBubble extends StatelessWidget {
+  const _MyBubble(this.msg);
 
-  // 픽토리 로고
-  Widget _getPictory() {
+  final ChatbotMsg msg;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(8.0),
+      padding: const EdgeInsets.only(left: 56),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 8,
         children: [
-          Container(
-            padding: const EdgeInsets.all(4.0),
-            decoration: BoxDecoration(
-                color: Colors.grey.shade100, borderRadius: BorderRadius.circular(100)),
-            child: Image.asset(
-              'assets/images/pictory_color.png',
-              scale: 5,
-            ),
+          if (msg.images.isNotEmpty) _PhotoStrip(msg.images),
+          _Bubble(
+            color: PictoColors.primaryTint,
+            isMe: true,
+            child: Text(msg.content, style: Theme.of(context).textTheme.bodyMedium),
           ),
-          Text(
-            "PICTORY",
-            style: TextStyle(
-              color: Colors.black,
-              fontFamily: "NotoSansKR",
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-            ),
-          )
         ],
       ),
     );
   }
+}
 
-  // 비교한 두 사진과 각각의 설명
-  List<Widget> _getCompareWidgetList(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width * 0.6;
-    final blocks = msg.content.split('\n\n');
-    final images = preMsg?.images ?? [];
-    return [
-      for (int i = 0; i < images.length && i < 2; i++)
-        Padding(
-          padding: const EdgeInsets.only(left: 8.0, top: 8.0),
-          child: Column(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: GestureDetector(
-                  onTap: () {
-                    Get.toNamed('/comfyui/photo', arguments: {"data": images[i].data});
-                  },
-                  child: Container(
-                    color: Colors.white,
-                    width: width,
-                    height: width,
-                    child: Image.memory(images[i].data, fit: BoxFit.cover),
-                  ),
-                ),
-              ),
+// 일반 답변. 형식이 어긋난 답변도 글 그대로 보여준다.
+class _TextAnswer extends StatelessWidget {
+  const _TextAnswer(this.msg);
+
+  final ChatbotMsg msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final text =
+        msg.content.replaceAll('**', '').replaceAll(RegExp(r'^#+ +', multiLine: true), '').trim();
+    return _Answer(children: [
+      if (msg.images.isNotEmpty) _PhotoStrip(msg.images),
+      if (text.isNotEmpty || msg.images.isEmpty)
+        _Bubble(
+          child: Text(
+            text.isEmpty ? "보여줄 답이 없어요. 다르게 물어봐 주세요." : text,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+    ]);
+  }
+}
+
+// 사진 분석과 촬영 가이드
+class _AnalysisAnswer extends StatelessWidget {
+  const _AnalysisAnswer(this.msg);
+
+  final ChatbotMsg msg;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = msg.content.split("=== 촬영 가이드라인 ===");
+    if (parts.length < 2) return _TextAnswer(msg);
+    // 앞의 두 줄은 분석의 제목과 빈 줄이다.
+    final body = parts[0].trimRight().split('\n').skip(2).join('\n').trim();
+    final analysis = body.isEmpty ? parts[0].trim() : body;
+    final guide = parts[1].trim();
+    return _Answer(children: [
+      if (analysis.isNotEmpty) _Bubble(child: _SectionedText(analysis)),
+      if (guide.isNotEmpty)
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: PictoColors.primary,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: () => showGuidePopup(convertNaturalKorean(guide)),
+          icon: const Icon(Icons.photo_camera_outlined, size: 20),
+          label: const Text("촬영 가이드 보기"),
+        ),
+    ]);
+  }
+}
+
+// 두 사진의 비교. 첫 번째 사진, 두 번째 사진, 결론이 빈 줄로 나뉘어 온다.
+class _CompareAnswer extends StatelessWidget {
+  const _CompareAnswer(this.msg, {required this.photos});
+
+  final ChatbotMsg msg;
+  final List<PhotoData> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    final blocks = msg.content.trim().split('\n\n');
+    if (blocks.length < 3) return _TextAnswer(msg);
+    return _Answer(children: [
+      _Bubble(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            _CompareSection("첫 번째 사진", photo: photos.firstOrNull, text: _trimBlock(blocks[0])),
+            _CompareSection("두 번째 사진",
+                photo: photos.elementAtOrNull(1), text: _trimBlock(blocks[1])),
+            _CompareSection(
+              "비교 결과",
+              text: [_trimBlock(blocks[2]), ...blocks.skip(3)].join('\n\n'),
+            ),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  // 블록의 첫 줄은 제목이다. 제목뿐이면 그대로 보여준다.
+  String _trimBlock(String block) {
+    final lines = block.trim().split('\n');
+    return lines.length == 1 ? lines.first : lines.skip(1).join('\n');
+  }
+}
+
+class _CompareSection extends StatelessWidget {
+  const _CompareSection(this.title, {this.photo, required this.text});
+
+  final String title;
+  final PhotoData? photo;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Row(
+          spacing: 12,
+          children: [
+            if (photo != null) SizedBox.square(dimension: 64, child: _ChatPhoto(photo!)),
+            Expanded(child: Text(title, style: textTheme.titleSmall)),
+          ],
+        ),
+        Text(convertNaturalKorean(text), style: textTheme.bodyMedium),
+      ],
+    );
+  }
+}
+
+// 찾아 준 사진. 옆으로 넘기며 본다.
+class _RecommendAnswer extends StatelessWidget {
+  const _RecommendAnswer(this.msg);
+
+  final ChatbotMsg msg;
+
+  @override
+  Widget build(BuildContext context) {
+    if (msg.images.isEmpty) return _TextAnswer(msg);
+    final textTheme = Theme.of(context).textTheme;
+    return _Answer(children: [
+      _Bubble(
+        child: Text("사진 ${msg.images.length}장을 찾았어요", style: textTheme.bodyMedium),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            for (final photo in msg.images)
               SizedBox(
-                width: width,
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Text(
-                      convertNaturalKorean(_trimBlock(blocks[i])),
-                      style: TextStyle(
-                        wordSpacing: 2,
-                        letterSpacing: 0.5,
-                        fontSize: 12,
-                        color: Colors.black,
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w300,
+                width: 220,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    SizedBox.square(dimension: 220, child: _ChatPhoto(photo)),
+                    if (photo.content?.trim() case final content? when content.isNotEmpty)
+                      Text(
+                        content,
+                        style: textTheme.bodySmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ),
+                  ],
                 ),
               ),
+          ],
+        ),
+      ),
+    ]);
+  }
+}
+
+// 픽토리가 한 말의 공통 모양
+class _Answer extends StatelessWidget {
+  const _Answer({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: PictoColors.surface,
+          child: Image.asset('assets/images/pictory_color.png', width: 24),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Text("픽토리", style: Theme.of(context).textTheme.labelMedium),
+              ...children,
             ],
           ),
         ),
-    ];
+      ],
+    );
   }
+}
 
-  RichText _buildStyledTextByStructure(String guideMsg) {
-    final List<String> lines = guideMsg.split('\n');
-    final List<InlineSpan> spans = [];
+class _Bubble extends StatelessWidget {
+  const _Bubble({this.color = PictoColors.surface, this.isMe = false, required this.child});
 
-    bool nextLineBold = false;
+  final Color color;
+  final bool isMe;
+  final Widget child;
 
-    for (int i = 0; i < lines.length; i++) {
-      final currentLine = lines[i].trim();
+  @override
+  Widget build(BuildContext context) {
+    // 말한 사람 쪽의 위 모서리만 각지게 둔다.
+    const corner = Radius.circular(4);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: isMe
+            ? PictoRadius.large.copyWith(topRight: corner)
+            : PictoRadius.large.copyWith(topLeft: corner),
+      ),
+      child: child,
+    );
+  }
+}
 
-      // 이전 줄과 현재 줄이 모두 비어있으면 다음 줄을 강조 대상으로 지정
-      if (i > 0 && lines[i - 1].trim().isEmpty && currentLine.isNotEmpty || i == 0) {
-        nextLineBold = true;
-      }
+// 빈 줄로 나뉜 글. 아래에 본문이 이어지는 첫 줄은 소제목으로 굵게 보여준다.
+class _SectionedText extends StatelessWidget {
+  const _SectionedText(this.text);
 
-      // 줄 스타일 결정
-      final TextStyle style = TextStyle(
-        fontSize: nextLineBold
-            ? lines.length - 1 == i
-                ? 13
-                : 14
-            : 12,
-        fontWeight: nextLineBold ? FontWeight.w500 : FontWeight.w300,
-        color: Colors.white,
-        fontFamily: "NotoSansKR",
-      );
+  final String text;
 
-      String addNull = lines.length - 1 == i ? "" : "\n";
-      spans.add(TextSpan(text: currentLine + addNull, style: style));
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final lines = convertNaturalKorean(text).split('\n').map((line) => line.trim()).toList();
+    bool isBlank(int i) => i < 0 || i >= lines.length || lines[i].isEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, line) in lines.indexed)
+          if (line.isEmpty)
+            const SizedBox(height: 12)
+          else
+            Text(
+              line,
+              style: isBlank(i - 1) && !isBlank(i + 1)
+                  ? textTheme.titleSmall?.copyWith(height: 1.8)
+                  : textTheme.bodyMedium,
+            ),
+      ],
+    );
+  }
+}
 
-      // 강조는 단 한 줄만, 이후에는 false로 초기화
-      nextLineBold = false;
-    }
+class _PhotoStrip extends StatelessWidget {
+  const _PhotoStrip(this.photos);
 
-    return RichText(
-      text: TextSpan(children: spans),
-      textAlign: TextAlign.start,
+  final List<PhotoData> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final photo in photos) SizedBox.square(dimension: 132, child: _ChatPhoto(photo)),
+        ],
+      ),
+    );
+  }
+}
+
+// 대화에 나온 사진. 누르면 크게 본다.
+class _ChatPhoto extends StatelessWidget {
+  const _ChatPhoto(this.photo);
+
+  final PhotoData photo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: "사진 크게 보기",
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ChatbotPhoto(data: photo.data),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: PictoRadius.medium,
+              onTap: () => Get.find<ChatbotViewModel>().openChatPhoto(photo),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

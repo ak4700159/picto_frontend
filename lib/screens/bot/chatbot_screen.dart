@@ -1,202 +1,149 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:multi_image_picker_view/multi_image_picker_view.dart';
-import 'package:picto_frontend/theme.dart';
-import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/screens/bot/chatbot_bubble.dart';
+import 'package:picto_frontend/screens/bot/chatbot_input_bar.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
+import 'package:picto_frontend/theme.dart';
 
 class ChatbotScreen extends StatelessWidget {
-  ChatbotScreen({super.key});
-
-  final chatbotViewModel = Get.find<ChatbotViewModel>();
+  const ChatbotScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
-      },
+      // 입력칸 밖을 누르면 키보드를 내린다.
+      onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
-        appBar: AppBar(
-          scrolledUnderElevation: 0,
-          backgroundColor: Colors.white,
-          title: Text(
-            "Pictory",
-            style: TextStyle(
-              fontFamily: "NotoSansKR",
-              fontWeight: FontWeight.w600,
-              fontSize: 20,
-              color: PictoColors.primary,
-            ),
-          ),
-          automaticallyImplyLeading: false,
-          centerTitle: true,
-        ),
-        body: Column(
+        appBar: AppBar(title: const Text("픽토리")),
+        body: const Column(
           children: [
-            // 대화 리스트
-            Expanded(
-              child: Obx(() {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  // offset == 0이면 초기 상태로 간주
-                  if (chatbotViewModel.chatScrollController.hasClients &&
-                      chatbotViewModel.chatScrollController.offset == 0) {
-                    chatbotViewModel.scrollToBottom();
-                  }
-                });
-                ChatbotMsg? save;
-                return ListView(
-                  addAutomaticKeepAlives: false,
-                  controller: chatbotViewModel.chatScrollController,
-                  reverse: false,
-                  padding: const EdgeInsets.all(10),
-                  children: chatbotViewModel.currentMessages.map((m) {
-                    ChatbotMsg? pre = save;
-                    save = m;
-                    return ChatbotBubble(
-                      msg: m,
-                      preMsg: pre,
-                    );
-                  }).toList(),
-                );
-              }),
-            ),
-            // 텍스트 필드 + 사진 선택
-            Container(
-              decoration: BoxDecoration(
-                borderRadius:
-                    BorderRadius.only(topRight: Radius.circular(20), topLeft: Radius.circular(20)),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withValues(alpha: 0.7),
-                    spreadRadius: 0,
-                    blurRadius: 5.0,
-                    offset: Offset(0, 0), // changes position of shadow
-                  ),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Obx(
-                  () => chatbotViewModel.isSending.value
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: CircularProgressIndicator(),
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            // 사진 선택창
-                            if (chatbotViewModel.isUp.value)
-                              SizedBox(
-                                height: MediaQuery.sizeOf(context).height * 0.18,
-                                child: MultiImagePickerView(
-                                  controller: chatbotViewModel.imagePickerController,
-                                  builder: (BuildContext context, ImageFile imageFile) {
-                                    final chatbotViewModel = Get.find<ChatbotViewModel>();
-                                    chatbotViewModel.currentSelectedImages.clear();
-                                    chatbotViewModel.currentSelectedImages
-                                        .addAll(chatbotViewModel.imagePickerController.images);
-                                    return DefaultDraggableItemWidget(
-                                      imageFile: imageFile,
-                                      boxDecoration:
-                                          BoxDecoration(borderRadius: BorderRadius.circular(20)),
-                                      closeButtonAlignment: Alignment.topLeft,
-                                      fit: BoxFit.cover,
-                                      closeButtonIcon:
-                                          const Icon(Icons.delete_rounded, color: Colors.red),
-                                      closeButtonBoxDecoration: null,
-                                      showCloseButton: true,
-                                      closeButtonMargin: const EdgeInsets.all(3),
-                                      closeButtonPadding: const EdgeInsets.all(3),
-                                    );
-                                  },
-                                  // 아무 사진도 선택되지 않았을 때 사진
-                                  initialWidget: DefaultInitialWidget(
-                                    height: MediaQuery.sizeOf(context).height * 0.15,
-                                    width: MediaQuery.sizeOf(context).width * 0.9,
-                                    centerWidget: Icon(Icons.image_search_outlined),
-                                    backgroundColor: Theme.of(context)
-                                        .colorScheme
-                                        .secondary
-                                        .withValues(alpha: 0.05),
-                                    margin: EdgeInsets.zero,
-                                  ),
-                                  // 최대 사진까지 추가 버튼
-                                  addMoreButton: DefaultAddMoreWidget(
-                                    icon: Icon(
-                                      Icons.image_search_outlined,
-                                      color: Colors.white,
-                                      size: 30,
-                                    ),
-                                    backgroundColor: PictoColors.primary,
-                                  ), // Use any Widget or DefaultAddMoreWidget. Use null to hide add more button.
-                                ),
-                              ),
-                            // 입력 필드 영역
-                            Row(
-                              children: [
-                                IconButton(
-                                  icon: Icon(
-                                    chatbotViewModel.isUp.value
-                                        ? Icons.arrow_circle_down
-                                        : Icons.arrow_circle_up,
-                                    color: Colors.black,
-                                    size: 25,
-                                  ),
-                                  onPressed: () {
-                                    chatbotViewModel.toggleIsUp();
-                                  },
-                                ),
-                                Expanded(
-                                  child: SizedBox(
-                                    child: TextField(
-                                      minLines: 1,
-                                      maxLines: 5,
-                                      // 제한 없음 → 자동 줄바꿈에 따라 확장됨
-                                      keyboardType: TextInputType.multiline,
-                                      onTap: () {
-                                        // 딜레이를 얼마나 주냐에 따라 내려가는 정도가 달라짐
-                                        Future.delayed(Duration(milliseconds: 800), () {
-                                          chatbotViewModel.scrollToBottom();
-                                        });
-                                      },
-                                      controller: chatbotViewModel.textEditorController,
-                                      decoration: InputDecoration(
-                                        contentPadding: EdgeInsets.all(9),
-                                        isDense: true,
-                                        filled: true,
-                                        fillColor: Colors.grey.shade300,
-                                        border: OutlineInputBorder(
-                                          borderSide: BorderSide.none,
-                                          gapPadding: 0,
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.send, color: Colors.black, size: 25),
-                                  onPressed: () {
-                                    final content = chatbotViewModel.textEditorController.text;
-                                    if (content.trim().isEmpty) return;
-                                    chatbotViewModel.textEditorController.clear();
-                                    chatbotViewModel.sendMsg(content);
-                                  },
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
+            Expanded(child: _Conversation()),
+            ChatbotInputBar(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Conversation extends StatelessWidget {
+  const _Conversation();
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = Get.find<ChatbotViewModel>();
+    return Obx(() {
+      final room = viewModel.currentRoom.value;
+      if (room == null) return const SizedBox.shrink();
+      final messages = room.messages;
+      final waitingRoom = viewModel.waitingRoom.value;
+      // 마지막 말 아래에 이어지는 것
+      final Widget? tail = waitingRoom == room
+          ? const WaitingBubble()
+          : room.isUnanswered
+              ? _Unanswered(
+                  reason: viewModel.failure.value,
+                  onRetry: waitingRoom == null ? viewModel.retry : null,
+                )
+              // 사진을 붙이면 그 사진에 맞는 질문이 입력칸 위에 나온다.
+              : room.isNew && viewModel.attachments.isEmpty
+                  ? _StarterPrompts(enabled: waitingRoom == null)
+                  : null;
+      // 거꾸로 쌓아 키보드가 올라오거나 답이 와도 마지막 말이 보이게 한다.
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ListView.separated(
+          controller: viewModel.chatScrollController,
+          reverse: true,
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(horizontal: pagePadding, vertical: 16),
+          itemCount: messages.length + (tail == null ? 0 : 1),
+          separatorBuilder: (_, __) => const SizedBox(height: 20),
+          itemBuilder: (context, index) {
+            final i = messages.length - (tail == null ? 1 : 0) - index;
+            if (i == messages.length) return tail!;
+            return ChatbotBubble(msg: messages[i], preMsg: i > 0 ? messages[i - 1] : null);
+          },
+        ),
+      );
+    });
+  }
+}
+
+// 답을 받지 못한 질문 아래에 이유와 다시 보내는 버튼을 보여준다.
+class _Unanswered extends StatelessWidget {
+  const _Unanswered({required this.reason, required this.onRetry});
+
+  final String? reason;
+
+  /// 다른 방에서 답을 기다리는 동안에는 null이다.
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: const BoxDecoration(
+        color: PictoColors.errorTint,
+        borderRadius: PictoRadius.medium,
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          const Icon(Icons.error_outline, size: 20, color: PictoColors.error),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("답을 받지 못했어요", style: textTheme.titleSmall),
+                if (reason != null) Text(reason!, style: textTheme.bodySmall),
+              ],
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: PictoColors.error,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: onRetry,
+            child: const Text("다시 시도"),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// 새 대화에서 보여주는 질문의 예. 사진이 필요한 질문은 사진부터 고른다.
+class _StarterPrompts extends StatelessWidget {
+  const _StarterPrompts({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = Get.find<ChatbotViewModel>();
+    return Padding(
+      // 말풍선과 왼쪽 끝을 맞춘다.
+      padding: const EdgeInsets.only(left: 44),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text("이렇게 물어보세요", style: Theme.of(context).textTheme.labelMedium),
+          for (final prompt in ["이 사진을 평가해줘", "두 사진을 비교해줘", "이 사진과 비슷한 사진을 찾아줘"])
+            ActionChip(
+              avatar: const Icon(Icons.add_photo_alternate_outlined, color: PictoColors.primary),
+              label: Text(prompt),
+              onPressed: enabled ? () => viewModel.attachPhotos(prompt: prompt) : null,
+            ),
+          for (final prompt in ["이 근처에서 찍은 사진을 찾아줘", "야경을 선명하게 찍는 방법을 알려줘"])
+            ActionChip(
+              label: Text(prompt),
+              onPressed: enabled ? () => viewModel.sendMsg(prompt) : null,
+            ),
+        ],
       ),
     );
   }

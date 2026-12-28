@@ -1,10 +1,7 @@
-import 'dart:collection';
-import 'dart:io';
-
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
-import 'package:multi_image_picker_view/multi_image_picker_view.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/models/chatbot_room.dart';
 import 'package:picto_frontend/models/photo_data.dart';
@@ -16,40 +13,45 @@ import 'package:picto_frontend/services/photo_manager_service/photo_manager_api.
 import 'package:picto_frontend/utils/picker.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
+extension ChatbotRoomState on ChatbotRoom {
+  int get lastDatetime => messages.lastOrNull?.sendDatetime ?? createdDatetime;
+
+  /// 픽토리의 첫인사만 있는 방
+  bool get isNew => messages.length <= 1;
+
+  /// 마지막 말이 내 질문이다. 답을 기다리는 중이 아니라면 답을 받지 못한 것이다.
+  bool get isUnanswered => messages.lastOrNull?.isMe ?? false;
+}
+
 class ChatbotViewModel extends GetxController {
+  /// 챗봇 서버가 한 번에 받는 사진의 수
+  static const maxPhotos = 2;
+
   final textEditorController = TextEditingController();
   final chatScrollController = ScrollController();
-  final imagePickerController = MultiImagePickerController(
-      maxImages: 2,
-      // pickImages 함수 실행 시 해당 콜백 함수 작동
-      picker: (int pickCount, Object? params) async {
-        return await pickImagesUsingImagePicker(pickCount);
-      });
 
-  RxList<ImageFile> currentSelectedImages = <ImageFile>[].obs;
-  RxList<ChatbotMsg> currentMessages = <ChatbotMsg>[].obs;
-  Rxn<ChatbotRoom> currentRoom = Rxn();
+  final chatbotRooms = <ChatbotRoom>[].obs;
+  final currentRoom = Rxn<ChatbotRoom>();
 
-  RxList<ChatbotRoom> chatbotRooms = <ChatbotRoom>[].obs;
-  RxBool isSending = false.obs;
-  RxBool isUp = false.obs;
-  RxBool isDelete = false.obs;
-  RxDouble opacity = 1.0.obs;
-  late Box box;
+  // 입력칸에 붙여 둔 사진
+  final attachments = <PhotoData>[].obs;
+
+  // 답을 기다리는 방. 질문은 한 번에 하나만 보낸다.
+  final waitingRoom = Rxn<ChatbotRoom>();
+
+  // 지금 방에서 답을 받지 못한 이유
+  final failure = RxnString();
+
+  // 방 목록에서 지울 방을 고르는 중
+  final isDelete = false.obs;
+
+  late final Box _box;
 
   @override
   void onInit() async {
     super.onInit();
-    ever(currentMessages, (_) {
-      // 현재 메시지가 하단에 있을 때만 스크롤
-      if (isAtBottom) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          scrollToBottom();
-        });
-      }
-    });
-    box = await Hive.openBox('chatbot');
-    chatbotRooms.value = box.values.whereType<ChatbotRoom>().toList();
+    _box = await Hive.openBox('chatbot');
+    chatbotRooms.value = _box.values.whereType<ChatbotRoom>().toList();
   }
 
   @override
@@ -57,156 +59,152 @@ class ChatbotViewModel extends GetxController {
     textEditorController.dispose();
     chatScrollController.dispose();
     super.onClose();
-    box.close();
+    _box.close();
   }
 
-  // 채팅 전달 + 응답 처리
+  // 새 방은 첫 질문을 보낼 때 목록에 남긴다.
+  void startChat() {
+    openRoom(ChatbotRoom(createdDatetime: DateTime.now().millisecondsSinceEpoch));
+  }
+
+  void openRoom(ChatbotRoom room) {
+    if (currentRoom.value != room) {
+      textEditorController.clear();
+      attachments.clear();
+      failure.value = null;
+      currentRoom.value = room;
+    }
+    Get.toNamed('/chatbot');
+  }
+
+  void removeRoom(ChatbotRoom room) {
+    chatbotRooms.remove(room);
+    _box.delete(room.createdDatetime.toString());
+    if (chatbotRooms.isEmpty) isDelete.value = false;
+  }
+
+  // 질문을 보내고 답을 기다린다. 입력칸에 붙인 사진도 함께 보낸다.
   Future<void> sendMsg(String content) async {
     final room = currentRoom.value;
-    if (room == null || isSending.value) return;
-    isSending.value = true;
-    final waitingMsg = ChatbotMsg(
+    if (room == null || waitingRoom.value != null || content.trim().isEmpty) return;
+    room.messages.add(ChatbotMsg(
       sendDatetime: DateTime.now().millisecondsSinceEpoch,
-      content: "",
-      isMe: false,
-      images: [],
-      status: ChatbotStatus.sending,
-    );
+      content: content,
+      isMe: true,
+      images: attachments.toList(),
+      status: ChatbotStatus.isMe,
+    ));
+    if (!chatbotRooms.contains(room)) chatbotRooms.add(room);
+    textEditorController.clear();
+    attachments.clear();
+    // 목록이 거꾸로 쌓이므로 0이 맨 아래다.
+    if (chatScrollController.hasClients) chatScrollController.jumpTo(0);
+    await _requestAnswer(room);
+  }
 
+  // 답을 받지 못한 마지막 질문을 다시 보낸다.
+  Future<void> retry() async {
+    final room = currentRoom.value;
+    if (room == null || waitingRoom.value != null || !room.isUnanswered) return;
+    await _requestAnswer(room);
+  }
+
+  Future<void> _requestAnswer(ChatbotRoom room) async {
+    final question = room.messages.last;
+    waitingRoom.value = room;
+    failure.value = null;
+    _saveRoom(room);
     try {
-      final images = await Future.wait(
-        currentSelectedImages
-            .map((file) async => PhotoData(data: await File(file.path!).readAsBytes())),
-      );
-      // 선택한 사진을 비우고 사진 선택창을 내린다.
-      imagePickerController.images = [];
-      currentSelectedImages.clear();
-      isUp.value = false;
-
-      final myMsg = ChatbotMsg(
-        sendDatetime: DateTime.now().millisecondsSinceEpoch,
-        content: content,
-        isMe: true,
-        images: images,
-        status: ChatbotStatus.isMe,
-      );
-      room.messages.add(myMsg);
-      currentMessages.addAll([myMsg, waitingMsg]);
-
       final position = Get.find<GoogleMapViewModel>().positionOrDefault;
       final response = await ChatbotAPI().sendPrompt(
-        query: content,
-        images: images.map((image) => image.data).toList(),
+        query: question.content,
+        images: question.images.map((image) => image.data).toList(),
         lat: position.latitude,
         lng: position.longitude,
       );
-      final answer = ChatbotMsg(
+      room.messages.add(ChatbotMsg(
         sendDatetime: DateTime.now().millisecondsSinceEpoch,
         // 첫 줄은 답변의 종류를 나타내는 두 글자(분석, 비교, 검색, 기타)
         content: response.response.replaceFirst(RegExp(r'^..\n'), ''),
         isMe: false,
         images: response.photos,
-        status: _getStatusInResponse(response.response),
-      );
-      room.messages.add(answer);
-      // 답을 기다리는 동안 다른 채팅방을 열었다면 화면에는 추가하지 않는다.
-      if (currentRoom.value == room) currentMessages.add(answer);
-      await box.put(room.createdDatetime.toString(), room);
+        status: statusOf(response.response),
+      ));
     } catch (e) {
-      showErrorPopup(errorMessage(e, "픽토리가 답하지 못했습니다. 잠시 후 다시 시도해주세요."));
-    } finally {
-      currentMessages.remove(waitingMsg);
-      isSending.value = false;
-    }
-  }
-
-  ChatbotStatus _getStatusInResponse(String result) {
-    if (result.contains("분석")) {
-      return ChatbotStatus.analysis;
-    } else if (result.contains("비교")) {
-      return ChatbotStatus.compare;
-    } else if (result.contains("검색")) {
-      return ChatbotStatus.recommend;
-    }
-    return ChatbotStatus.intro;
-  }
-
-  // 채팅방 선택
-  void selectChatRoom(int createdDatetime) {
-    for (var room in chatbotRooms) {
-      if (room.createdDatetime == createdDatetime) {
-        currentMessages.clear();
-        currentSelectedImages.clear();
-        currentMessages.addAll(room.messages);
-        currentRoom.value = room;
-        return;
+      // 기다리는 동안 다른 방을 열었다면 그 방에 이유를 보여주지 않는다.
+      if (currentRoom.value == room) {
+        failure.value = errorMessage(e, "픽토리에 잠시 문제가 생겼습니다.");
       }
+    } finally {
+      waitingRoom.value = null;
+      _saveRoom(room);
     }
   }
 
-  // 채팅방 추가
-  void addChatbotRoom() {
-    final newRoom = ChatbotRoom(createdDatetime: DateTime.now().millisecondsSinceEpoch);
-    box.put(newRoom.createdDatetime.toString(), newRoom);
-    chatbotRooms.add(newRoom);
+  void _saveRoom(ChatbotRoom room) {
+    // 답을 기다리는 동안 지운 방을 되살리지 않는다.
+    if (!chatbotRooms.contains(room)) return;
+    _box.put(room.createdDatetime.toString(), room);
+    chatbotRooms.refresh();
+    if (currentRoom.value == room) currentRoom.refresh();
   }
 
-  // 채팅방 삭제
-  void removeChatbotRoom(int createdDatetime) {
-    chatbotRooms.removeWhere((room) => room.createdDatetime == createdDatetime);
-    box.delete(createdDatetime.toString());
+  /// 답변의 종류. 첫 줄에 적혀 있지 않으면 본문에 나오는 말로 짐작한다.
+  static ChatbotStatus statusOf(String response) {
+    return switch (response.split('\n').first.trim()) {
+      "분석" => ChatbotStatus.analysis,
+      "비교" => ChatbotStatus.compare,
+      "검색" => ChatbotStatus.recommend,
+      "기타" => ChatbotStatus.intro,
+      _ when response.contains("분석") => ChatbotStatus.analysis,
+      _ when response.contains("비교") => ChatbotStatus.compare,
+      _ when response.contains("검색") => ChatbotStatus.recommend,
+      _ => ChatbotStatus.intro,
+    };
   }
 
-  void toggleIsUp() {
-    isUp.value = !isUp.value;
-  }
-
-  void toggleIsDelete() {
-    isDelete.value = !isDelete.value;
-  }
-
-  // 최하단으로 스크롤 이동
-  void scrollToBottom() {
-    if (chatScrollController.hasClients) {
-      chatScrollController.animateTo(
-        chatScrollController.position.maxScrollExtent,
-        duration: Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
+  // 사진첩에서 골라 입력칸에 붙인다. [prompt]를 주면 입력칸에 질문도 적어 둔다.
+  Future<void> attachPhotos({String? prompt}) async {
+    final rest = maxPhotos - attachments.length;
+    if (rest <= 0) return;
+    try {
+      final files = await pickImagesUsingImagePicker(rest);
+      if (files.isEmpty) return;
+      attachments.addAll(await Future.wait(
+        // 여러 장을 고를 때 장수 제한을 지키지 않는 기기가 있다.
+        files.take(rest).map(
+              (file) async => PhotoData(data: await XFile(file.path!).readAsBytes()),
+            ),
+      ));
+      if (prompt != null) textEditorController.text = prompt;
+    } catch (e) {
+      showErrorPopup("사진을 불러오지 못했습니다.");
     }
   }
 
-  // 현재 스크롤이 하단에 잇는지 확인
-  bool get isAtBottom {
-    if (!chatScrollController.hasClients) return false;
-    final max = chatScrollController.position.maxScrollExtent;
-    final current = chatScrollController.offset;
-    return (max - current).abs() < 50; // 여유값 50px
+  void reorderAttachments(int from, int to) {
+    final photo = attachments.removeAt(from);
+    attachments.insert(to > from ? to - 1 : to, photo);
   }
 
-  // 월별로 그룹핑
+  /// 마지막으로 대화한 달마다 묶은 방. 최근에 대화한 방이 앞에 온다.
   Map<String, List<ChatbotRoom>> groupChatbotRoomsByMonth() {
-    Map<String, List<ChatbotRoom>> grouped = {};
-
-    for (var room in chatbotRooms) {
-      DateTime created = DateTime.fromMillisecondsSinceEpoch(room.createdDatetime);
-      String monthKey = '${created.year}년 ${created.month.toString().padLeft(2, '0')}월';
-      grouped.putIfAbsent(monthKey, () => []);
-      grouped[monthKey]!.add(room);
+    final rooms = chatbotRooms.toList()..sort((a, b) => b.lastDatetime.compareTo(a.lastDatetime));
+    final grouped = <String, List<ChatbotRoom>>{};
+    for (final room in rooms) {
+      final date = DateTime.fromMillisecondsSinceEpoch(room.lastDatetime);
+      grouped.putIfAbsent("${date.year}년 ${date.month}월", () => []).add(room);
     }
-
-    // 🔽 날짜 기준 내림차순으로 키 정렬
-    var sortedKeys = grouped.keys.toList()..sort((a, b) => b.compareTo(a)); // 최신 순
-    LinkedHashMap<String, List<ChatbotRoom>> sortedMap = LinkedHashMap.fromIterable(
-      sortedKeys,
-      key: (k) => k,
-      value: (k) => grouped[k]!,
-    );
-    return sortedMap;
+    return grouped;
   }
 
-  // 챗봇이 찾아 준 사진 열기
-  Future<void> selectOtherPhoto(int photoId) async {
+  // 대화에 나온 사진을 크게 본다. 픽토리가 찾아 준 사진은 상세 화면으로 연다.
+  Future<void> openChatPhoto(PhotoData image) async {
+    final photoId = image.photoId;
+    if (photoId == null) {
+      Get.toNamed('/comfyui/photo', arguments: {"data": image.data});
+      return;
+    }
     try {
       final photo = await PhotoManagerApi().getPhoto(photoId: photoId);
       if (photo == null) {
