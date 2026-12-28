@@ -43,6 +43,8 @@ class AppConfig {
               ? Get.find<GoogleMapViewModel>().currentPosition.value
               : null,
       onSharedPhoto: (photo) => Get.find<GoogleMapViewModel>().addSharedPhoto(photo),
+      // 앱을 켜기 전에 멀리 이동했거나, 연결이 끊긴 동안 공유된 사진이 있을 수 있다.
+      onLocationSaved: () => Get.find<GoogleMapViewModel>().loadPhotos(),
     ));
     Get.put<RegisterViewModel>(RegisterViewModel());
     Get.put<SplashViewModel>(SplashViewModel());

@@ -45,9 +45,10 @@ class ComfyuiAPI {
     CancelToken cancelToken, {
     String? categories,
   }) async {
+    final originalData = await original.readAsBytes();
     final formData = FormData.fromMap({
-      "file": await MultipartFile.fromFile(
-        original.path,
+      "file": MultipartFile.fromBytes(
+        originalData,
         filename: original.path.split('/').last,
         contentType: MediaType.parse(lookupMimeType(original.path) ?? "application/octet-stream"),
       ),
@@ -63,7 +64,7 @@ class ComfyuiAPI {
       cancelToken: cancelToken,
     );
     return ComfyuiResponse(
-      original: await original.readAsBytes(),
+      original: originalData,
       result: Uint8List.fromList(result.data!),
     );
   }

@@ -17,9 +17,10 @@ class UserManagerApi {
 
   // ---------- 로그인 없이 부르는 요청 ----------
 
-  // 회원가입
+  // 회원가입. [code]는 메일로 받아 확인을 마친 인증코드
   Future<void> signup({
     required String email,
+    required String code,
     required String password,
     required String name,
     required String accountName,
@@ -30,6 +31,7 @@ class UserManagerApi {
       "$_path/signup",
       data: {
         "email": email,
+        "code": code,
         "password": password,
         "name": name,
         "accountName": accountName,

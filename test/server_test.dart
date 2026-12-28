@@ -76,6 +76,7 @@ Future<Member> join(String name, LatLng position) async {
   expect(await api.verifyEmailCode(email: email, code: code), isNull);
   await api.signup(
     email: email,
+    code: code,
     password: password,
     name: name,
     accountName: unique,
@@ -119,7 +120,7 @@ void main() {
     owner = await join("owner", seoul);
     friend = await join("friend", busan);
     await owner.use();
-    photo = await PreProcessorApi().uploadPhoto(request(), filePath: "assets/images/banner1.jpg");
+    photo = await PreProcessorApi().uploadPhoto(request(), filePath: "test/assets/photo.jpg");
   });
 
   tearDownAll(() async {
@@ -232,18 +233,19 @@ void main() {
   test('위치를 보내면 근처에서 새로 공유한 사진을 받는다', () async {
     await friend.use();
     final received = <Photo>[];
-    final socket = SessionSocket(currentLocation: () => seoul, onSharedPhoto: received.add);
+    var locationSaved = false;
+    final socket = SessionSocket(
+      currentLocation: () => seoul,
+      onSharedPhoto: received.add,
+      onLocationSaved: () => locationSaved = true,
+    );
     socket.connectWebSocket();
-    var around = <Photo>[];
-    for (var i = 0; i < 20 && around.isEmpty; i++) {
-      await Future.delayed(const Duration(milliseconds: 500));
-      around = await PhotoManagerApi().getAroundPhotos();
-    }
-    expect(around, contains(photo));
+    await waitUntil(() => locationSaved);
+    expect(await PhotoManagerApi().getAroundPhotos(), contains(photo));
 
     await owner.use();
     final shared =
-        await PreProcessorApi().uploadPhoto(request(), filePath: "assets/images/banner1.jpg");
+        await PreProcessorApi().uploadPhoto(request(), filePath: "test/assets/photo.jpg");
     await waitUntil(() => received.contains(shared));
     await PhotoStoreApi().deletePhoto(shared.photoId);
     expect(await PhotoManagerApi().getPhoto(photoId: shared.photoId), isNull);

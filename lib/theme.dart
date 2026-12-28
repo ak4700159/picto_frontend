@@ -185,7 +185,7 @@ abstract final class PictoThemeData {
     );
   }
 
-  static OutlineInputBorder _inputBorder(Color color) => OutlineInputBorder(
+  static InputBorder _inputBorder(Color color) => _InsideLabelBorder(
         borderRadius: PictoRadius.medium,
         borderSide: BorderSide(color: color, width: 1.5),
       );
@@ -222,4 +222,43 @@ abstract final class PictoThemeData {
     labelMedium: _style(13, FontWeight.w500),
     labelSmall: _style(11, FontWeight.w500, color: PictoColors.subInk),
   );
+}
+
+/// 라벨이 테두리에 걸치지 않고 입력칸 안에 머무는 테두리
+class _InsideLabelBorder extends OutlineInputBorder {
+  const _InsideLabelBorder({super.borderSide, super.borderRadius});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  _InsideLabelBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) =>
+      _InsideLabelBorder(
+        borderSide: borderSide ?? this.borderSide,
+        borderRadius: borderRadius ?? this.borderRadius,
+      );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is _InsideLabelBorder
+      ? _InsideLabelBorder(
+          borderSide: BorderSide.lerp(a.borderSide, borderSide, t),
+          borderRadius: BorderRadius.lerp(a.borderRadius, borderRadius, t)!,
+        )
+      : super.lerpFrom(a, t);
+
+  // 라벨 자리를 비우지 않고 테두리를 끝까지 그린다.
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0,
+    double gapPercentage = 0,
+    TextDirection? textDirection,
+  }) =>
+      super.paint(canvas, rect, textDirection: textDirection);
 }

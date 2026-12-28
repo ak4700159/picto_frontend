@@ -336,11 +336,13 @@ class FolderViewModel extends GetxController {
 
   // ---------- 사진 조회 ----------
 
-  // 대표 사진으로 고를 수 있는 내 사진. 최근에 올린 사진부터
+  // 대표 사진으로 고를 수 있는 내 사진. 최근에 올린 사진부터. 받아 둔 사진도 없으면 오류를 던진다.
   Future<List<Photo>> getMyPhotos() async {
     final folder = defaultFolder;
     if (folder == null) return [];
-    await folder.update();
+    if (!await folder.update() && folder.photos.isEmpty) {
+      throw Exception("내 사진을 불러오지 못했습니다.");
+    }
     return folder.latestPhotos;
   }
 

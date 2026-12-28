@@ -9,7 +9,7 @@ import 'package:picto_frontend/widgets/empty_view.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 
-/// 사진 한 장을 복사할 폴더를 고르는 화면
+/// 사진 한 장을 담을 폴더를 고르는 화면
 class FolderSelectionScreen extends StatelessWidget {
   FolderSelectionScreen({super.key});
 
@@ -17,7 +17,7 @@ class FolderSelectionScreen extends StatelessWidget {
 
   Future<void> _copy(BuildContext context) async {
     final copied = await Get.find<FolderSelectionViewModel>().copyPhoto(photoId: _photoId);
-    // 복사하는 동안 이 화면에서 나갔으면 다른 화면을 닫지 않는다.
+    // 담는 동안 이 화면에서 나갔으면 다른 화면을 닫지 않는다.
     if (copied && context.mounted) Get.back();
   }
 
@@ -26,7 +26,7 @@ class FolderSelectionScreen extends StatelessWidget {
     final folderViewModel = Get.find<FolderViewModel>();
     final viewModel = Get.find<FolderSelectionViewModel>();
     return Scaffold(
-      appBar: AppBar(title: const Text("폴더에 복사")),
+      appBar: AppBar(title: const Text("폴더에 담기")),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -44,7 +44,7 @@ class FolderSelectionScreen extends StatelessWidget {
                   if (available.isEmpty)
                     EmptyView(
                       icon: Icons.create_new_folder_outlined,
-                      title: "복사할 수 있는 폴더가 없어요",
+                      title: "담을 수 있는 폴더가 없어요",
                       message: "새 폴더를 만들면 이 사진을 담을 수 있어요.",
                       action: OutlinedButton(
                         onPressed: () => Get.toNamed('/folder/create'),
@@ -71,7 +71,7 @@ class FolderSelectionScreen extends StatelessWidget {
             child: Obx(() {
               final count = viewModel.selectedFolderIds.length;
               return LoadingButton(
-                label: count == 0 ? "복사할 폴더를 골라 주세요" : "$count개 폴더에 복사",
+                label: count == 0 ? "담을 폴더를 골라주세요" : "$count개 폴더에 담기",
                 loading: viewModel.isCopying.value,
                 onPressed: count == 0 ? null : () => _copy(context),
               );
@@ -122,7 +122,7 @@ class _FolderTile extends StatelessWidget {
   final Folder folder;
   final bool selected;
 
-  /// 복사하는 동안에는 null이고, 아무것도 누를 수 없다.
+  /// 담는 동안에는 null이고, 아무것도 누를 수 없다.
   final VoidCallback? onToggle;
 
   @override

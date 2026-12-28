@@ -11,6 +11,7 @@ import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart
 import 'package:picto_frontend/screens/profile/profile_screen.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/pictory_icon.dart';
 
 /// 화면 아래 메뉴의 높이. 메뉴 뒤까지 이어지는 화면은 이만큼 아래를 비운다.
 const double bottomBarHeight = 64;
@@ -60,12 +61,7 @@ class MapScreen extends StatelessWidget {
               children: [
                 _BottomBarItem(
                   label: "픽토리",
-                  icon: Image.asset(
-                    index == 0
-                        ? 'assets/images/pictory_color.png'
-                        : 'assets/images/pictory_grey.png',
-                    height: 26,
-                  ),
+                  icon: PictoryIcon(selected: index == 0),
                   selected: index == 0,
                   onTap: () => viewModel.changeNavigationBarIndex(0),
                 ),
@@ -147,6 +143,9 @@ class _BottomBarItem extends StatelessWidget {
               ),
               Text(
                 label,
+                maxLines: 1,
+                // 글자를 크게 해도 메뉴의 높이를 넘지 않게 한다.
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: color,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

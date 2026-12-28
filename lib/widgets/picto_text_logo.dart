@@ -13,7 +13,7 @@ class PictoTextLogo extends StatelessWidget {
       'PICTO',
       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
             fontSize: fontSize,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: PictoColors.primary,
           ),
     );

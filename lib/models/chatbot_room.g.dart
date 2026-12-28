@@ -41,7 +41,5 @@ class ChatbotRoomAdapter extends TypeAdapter<ChatbotRoom> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ChatbotRoomAdapter &&
-          runtimeType == other.runtimeType &&
-          typeId == other.typeId;
+      other is ChatbotRoomAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
 }

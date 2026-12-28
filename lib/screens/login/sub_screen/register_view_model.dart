@@ -7,6 +7,8 @@ import 'package:picto_frontend/utils/popup.dart';
 
 class RegisterViewModel extends GetxController {
   String email = "";
+  // 확인을 마친 인증 코드. 가입할 때 함께 보낸다.
+  String _code = "";
 
   // 이메일 중복 확인 통과 여부
   final RxBool isEmailAvailable = false.obs;
@@ -51,6 +53,7 @@ class RegisterViewModel extends GetxController {
         showErrorPopup(failure);
         return;
       }
+      _code = code;
       isEmailCodeAuth.value = true;
     });
   }
@@ -68,6 +71,7 @@ class RegisterViewModel extends GetxController {
       final position = Get.find<GoogleMapViewModel>().positionOrDefault;
       await UserManagerApi().signup(
         email: email,
+        code: _code,
         password: password,
         name: name,
         accountName: accountName,

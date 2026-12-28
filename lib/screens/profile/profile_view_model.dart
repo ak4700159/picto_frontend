@@ -43,7 +43,7 @@ class ProfileViewModel extends GetxController {
     if (profilePhotoId.value == photoId) profilePhotoId.value = null;
   }
 
-  // 별칭, 소개, 공개 여부를 바꾼다. 실패하면 DioException을 던진다.
+  // 닉네임, 소개, 공개 여부를 바꾼다. 실패하면 DioException을 던진다.
   Future<void> modifyProfile({
     required String accountName,
     required String intro,

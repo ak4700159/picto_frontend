@@ -63,7 +63,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _confirmLeave() {
     showConfirmDialog(
       title: "가입을 그만둘까요?",
-      message: "작성한 내용이 사라집니다.",
+      message: "작성한 내용이 사라져요.",
       confirmText: "그만두기",
       destructive: true,
       onConfirm: () {

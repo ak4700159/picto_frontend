@@ -53,7 +53,7 @@ class _FolderInvitationSendScreenState extends State<FolderInvitationSendScreen>
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
-        appBar: AppBar(title: const Text("폴더에 초대")),
+        appBar: AppBar(title: const Text("친구 초대")),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

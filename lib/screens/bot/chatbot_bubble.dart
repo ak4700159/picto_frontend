@@ -7,6 +7,7 @@ import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/functions.dart';
 import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/pictory_icon.dart';
 
 /// 대화의 말 하나. 답변의 종류마다 다른 모양으로 보여준다.
 class ChatbotBubble extends StatelessWidget {
@@ -99,7 +100,7 @@ class _TextAnswer extends StatelessWidget {
       if (text.isNotEmpty || msg.images.isEmpty)
         _Bubble(
           child: Text(
-            text.isEmpty ? "보여줄 답이 없어요. 다르게 물어봐 주세요." : text,
+            text.isEmpty ? "보여줄 답이 없어요. 다르게 물어봐주세요." : text,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
@@ -261,7 +262,7 @@ class _Answer extends StatelessWidget {
         CircleAvatar(
           radius: 18,
           backgroundColor: PictoColors.surface,
-          child: Image.asset('assets/images/pictory_color.png', width: 24),
+          child: const PictoryIcon(size: 22, selected: true, color: PictoColors.primary),
         ),
         Expanded(
           child: Column(

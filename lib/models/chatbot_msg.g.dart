@@ -47,9 +47,7 @@ class ChatbotMsgAdapter extends TypeAdapter<ChatbotMsg> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ChatbotMsgAdapter &&
-          runtimeType == other.runtimeType &&
-          typeId == other.typeId;
+      other is ChatbotMsgAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
 }
 
 class ChatbotStatusAdapter extends TypeAdapter<ChatbotStatus> {
@@ -106,7 +104,5 @@ class ChatbotStatusAdapter extends TypeAdapter<ChatbotStatus> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ChatbotStatusAdapter &&
-          runtimeType == other.runtimeType &&
-          typeId == other.typeId;
+      other is ChatbotStatusAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
 }

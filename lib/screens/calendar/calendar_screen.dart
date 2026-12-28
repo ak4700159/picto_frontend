@@ -80,7 +80,7 @@ class _RangeHint extends StatelessWidget {
             ),
             Flexible(
               child: Text(
-                choosingEnd ? "기간이 끝나는 날을 눌러 주세요" : "날짜를 길게 누르면 기간을 고를 수 있어요",
+                choosingEnd ? "기간이 끝나는 날을 눌러주세요" : "날짜를 길게 누르면 기간을 고를 수 있어요",
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall

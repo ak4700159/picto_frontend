@@ -15,11 +15,16 @@ class ChatbotMsg {
   @HiveField(4)
   ChatbotStatus status;
 
-  ChatbotMsg({required this.sendDatetime, required this.content, required this.isMe, required this.images, required this.status});
+  ChatbotMsg(
+      {required this.sendDatetime,
+      required this.content,
+      required this.isMe,
+      required this.images,
+      required this.status});
 }
 
 @HiveType(typeId: 3)
-enum ChatbotStatus{
+enum ChatbotStatus {
   // 메시지 전송 중
   @HiveField(0)
   sending,

@@ -13,7 +13,7 @@ class FolderSelectionViewModel extends GetxController {
     if (!selectedFolderIds.remove(folderId)) selectedFolderIds.add(folderId);
   }
 
-  /// 선택한 폴더 모두에 사진을 복사한다. 실패한 폴더는 선택된 채로 남기고 false를 돌려준다.
+  /// 선택한 폴더 모두에 사진을 담는다. 실패한 폴더는 선택된 채로 남기고 false를 돌려준다.
   Future<bool> copyPhoto({required int photoId}) async {
     if (isCopying.value) return false;
     isCopying.value = true;
@@ -26,7 +26,7 @@ class FolderSelectionViewModel extends GetxController {
         selectedFolderIds.remove(folderId);
         if (folder != null) await folderViewModel.refreshFolder(folder);
       } on DioException catch (e) {
-        errors.add("${folder?.displayName ?? "폴더"}: ${errorMessage(e, "사진을 복사하지 못했습니다.")}");
+        errors.add("${folder?.displayName ?? "폴더"}: ${errorMessage(e, "사진을 담지 못했습니다.")}");
       }
     }
     isCopying.value = false;
@@ -35,7 +35,7 @@ class FolderSelectionViewModel extends GetxController {
       showErrorPopup(errors.join("\n"));
       return false;
     }
-    showMsgPopup("사진을 복사했습니다.");
+    showMsgPopup("사진을 담았습니다.");
     return true;
   }
 }

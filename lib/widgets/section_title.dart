@@ -23,15 +23,18 @@ class SectionTitle extends StatelessWidget {
       padding: padding,
       child: Row(
         children: [
-          Text(title, style: textTheme.titleMedium),
-          if (count != null) ...[
-            const SizedBox(width: 6),
-            Text(
-              '$count',
-              style: textTheme.titleMedium?.copyWith(color: PictoColors.primary),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: title,
+                children: [
+                  if (count != null)
+                    TextSpan(text: '  $count', style: const TextStyle(color: PictoColors.primary)),
+                ],
+              ),
+              style: textTheme.titleMedium,
             ),
-          ],
-          const Spacer(),
+          ),
           if (trailing != null) trailing!,
         ],
       ),

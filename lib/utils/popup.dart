@@ -149,7 +149,7 @@ void showWithdrawPopup({required VoidCallback onDeleted}) {
     barrierDismissible: false,
     _InputPopup(
       title: "계정 삭제",
-      description: "올린 사진과 폴더도 모두 사라지며 되돌릴 수 없습니다.",
+      description: "올린 사진과 폴더도 모두 사라지며 되돌릴 수 없어요.",
       fields: const [
         _InputField(label: "비밀번호 확인", validator: passwdValidator, obscureText: true),
       ],

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/models/photo.dart';
+import 'package:picto_frontend/models/photo_tag.dart';
 import 'package:picto_frontend/models/user.dart';
 import 'package:picto_frontend/screens/calendar/calendar_view_model.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
@@ -88,7 +89,7 @@ class _PhotoScreenState extends State<PhotoScreen> {
                 child: SizedBox.expand(),
               ),
               actions: [
-                // 다른 사람의 사진은 서버가 폴더에 저장하거나 삭제하지 못하게 한다.
+                // 다른 사람의 사진은 서버가 폴더에 담거나 삭제하지 못하게 한다.
                 if (_isMine)
                   _PhotoMenu(
                     enabled: !_deleting,
@@ -152,7 +153,7 @@ class _PhotoMenu extends StatelessWidget {
             spacing: 12,
             children: [
               const Icon(Icons.create_new_folder_outlined, size: 20, color: PictoColors.ink),
-              Text("폴더에 저장", style: textStyle),
+              Text("폴더에 담기", style: textStyle),
             ],
           ),
         ),
@@ -346,7 +347,7 @@ class _PhotoInfoState extends State<_PhotoInfo> {
                 spacing: 16,
                 children: [
                   if (photo.tag.isNotEmpty)
-                    Flexible(child: _InfoItem(icon: Icons.tag, text: photo.tag)),
+                    Flexible(child: _InfoItem(icon: Icons.tag, text: tagLabel(photo.tag))),
                   // 받아 둔 조회수에는 지금 본 것이 들어 있지 않다.
                   _InfoItem(icon: Icons.visibility_outlined, text: "조회 ${photo.views + 1}"),
                 ],

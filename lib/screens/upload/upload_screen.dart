@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/screens/upload/photo_pick_box.dart';
+import 'package:picto_frontend/widgets/photo_pick_box.dart';
 import 'package:picto_frontend/screens/upload/upload_location_picker.dart';
 import 'package:picto_frontend/screens/upload/upload_view_model.dart';
 import 'package:picto_frontend/theme.dart';

@@ -14,7 +14,7 @@ String? emailValidator(String? value) {
 
 String? emailCodeValidator(String? value) {
   if (value?.isEmpty ?? true) {
-    return '인증코드를 작성해주세요.';
+    return '인증코드를 입력해주세요.';
   }
   return null;
 }
@@ -41,7 +41,7 @@ String? newPasswdValidator(String? value) {
 String? folderNameValidator(String? value) {
   final name = value?.trim() ?? "";
   if (name.isEmpty) {
-    return '텍스트를 입력해주세요.';
+    return '폴더 이름을 입력해주세요.';
   }
   if (name.length > 20) {
     return '20자 이하로 입력해주세요.';
@@ -55,7 +55,7 @@ String? folderNameValidator(String? value) {
 String? folderContentValidator(String? value) {
   final content = value?.trim() ?? "";
   if (content.isEmpty) {
-    return '텍스트를 입력해주세요.';
+    return '폴더 소개를 입력해주세요.';
   }
   if (content.length > 50) {
     return '50자 이하로 입력해주세요.';
@@ -68,24 +68,24 @@ String? nameValidator(String? value) {
     return '이름을 입력해주세요.';
   }
   if (value!.length > 10) {
-    return "10자 이하로 입력해주세요";
+    return "10자 이하로 입력해주세요.";
   }
   return null;
 }
 
 String? introValidator(String? value) {
   if ((value?.length ?? 0) > 100) {
-    return "100자 이하로 입력해주세요";
+    return "100자 이하로 입력해주세요.";
   }
   return null;
 }
 
 String? accountValidator(String? value) {
   if (value?.isEmpty ?? true) {
-    return 'PICTO에서 사용할 별명을 입력해주세요.';
+    return '닉네임을 입력해주세요.';
   }
   if (value!.length > 10) {
-    return "10자 이하로 입력해주세요";
+    return "10자 이하로 입력해주세요.";
   }
   return null;
 }

@@ -6,7 +6,7 @@ import 'package:picto_frontend/screens/comfyui/comfyui_view_model.dart';
 import 'package:picto_frontend/screens/comfyui/edited_photo.dart';
 import 'package:picto_frontend/screens/comfyui/recent_result_photos.dart';
 import 'package:picto_frontend/screens/main_frame.dart';
-import 'package:picto_frontend/screens/upload/photo_pick_box.dart';
+import 'package:picto_frontend/widgets/photo_pick_box.dart';
 import 'package:picto_frontend/theme.dart';
 
 /// 편집 한 종류의 화면. 사진을 고르고, 처리가 끝나면 전후를 비교하고 저장한다.

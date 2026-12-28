@@ -16,14 +16,7 @@ class ChatbotRoom {
     messages.add(
       ChatbotMsg(
         sendDatetime: createdDatetime,
-        content: """
-안녕하세요!🖐 AI픽토리🤖입니다. 무엇을 도와드릴까요?
-픽토리는 다음과 같은 기능을 제공합니다:
-
-1. 사진 평가 - 사진의 구도, 색감, 분위기 등을 분석해드립니다
-2. 사진 비교 - 두 사진을 비교하여 장단점을 분석해드립니다
-3. 사진 검색 - 다양한 기준으로 사진을 검색할 수 있습니다
-4. 촬영 관련 질문 - 사진 촬영에 관한 질문에 답변해드립니다""",
+        content: "안녕하세요, 픽토리예요. 사진을 보내거나 촬영에 대해 물어보세요.",
         isMe: false,
         images: [],
         status: ChatbotStatus.intro,

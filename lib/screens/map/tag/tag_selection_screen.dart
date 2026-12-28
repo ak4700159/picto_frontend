@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:picto_frontend/models/photo_tag.dart';
 import 'package:picto_frontend/screens/map/tag/tag_selection_view_model.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:picto_frontend/widgets/empty_view.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 import 'package:picto_frontend/widgets/section_title.dart';
 
@@ -37,14 +37,18 @@ class TagSelectionScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: ListView(
+                    padding: const EdgeInsets.only(top: 8, bottom: 24),
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 0),
-                        child: _TagField(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+                        child: Text(
+                          "고른 태그의 사진만 지도에 보여요. 내 사진과 폴더 사진은 태그와 상관없이 보여요.",
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
-                      const SectionTitle("고른 태그"),
-                      _TagChips(tags: viewModel.selectedTags.toList()),
-                      const SizedBox(height: 24),
+                      for (final MapEntry(key: title, value: tags) in photoTags.entries)
+                        _TagGroup(title: title, tags: tags),
+                      _TagGroup(title: "그 밖의 사진", tags: viewModel.otherTags),
                     ],
                   ),
                 ),
@@ -58,85 +62,69 @@ class TagSelectionScreen extends StatelessWidget {
   }
 }
 
-class _TagField extends StatelessWidget {
-  const _TagField();
+/// 고를 수 있는 태그 묶음
+class _TagGroup extends StatelessWidget {
+  const _TagGroup({required this.title, required this.tags});
 
-  @override
-  Widget build(BuildContext context) {
-    final viewModel = Get.find<TagSelectionViewModel>();
-    return Form(
-      key: viewModel.formKey,
-      child: TextFormField(
-        controller: viewModel.textController,
-        textInputAction: TextInputAction.done,
-        // 태그를 이어서 입력할 수 있도록 키보드를 그대로 둔다.
-        onEditingComplete: viewModel.submitTag,
-        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-        decoration: InputDecoration(
-          labelText: "태그 입력",
-          hintText: "예: 고양이",
-          suffixIcon: IconButton(
-            tooltip: "태그 더하기",
-            icon: const Icon(Icons.add_circle, color: PictoColors.primary),
-            onPressed: viewModel.submitTag,
-          ),
-        ),
-        validator: (input) {
-          final tag = input?.trim() ?? "";
-          if (tag.isEmpty) return "태그를 입력해주세요.";
-          if (tag.length > 10) return "태그는 10자까지 입력할 수 있습니다.";
-          if (viewModel.selectedTags.contains(tag)) return "이미 고른 태그입니다.";
-          return null;
-        },
-      ),
-    );
-  }
-}
-
-class _TagChips extends StatelessWidget {
-  const _TagChips({required this.tags});
-
+  final String title;
   final List<String> tags;
 
   @override
   Widget build(BuildContext context) {
-    if (tags.isEmpty) {
-      return const EmptyView(
-        icon: Icons.tag,
-        title: "고른 태그가 없어요",
-        message: "태그가 없으면 다른 사람의 사진이 지도에 보이지 않아요.",
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: pagePadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final tag in tags)
-                Chip(
-                  label: Text(tag),
-                  labelStyle: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: PictoColors.primary, fontWeight: FontWeight.w700),
-                  backgroundColor: PictoColors.primaryTint,
-                  deleteIcon: const Icon(Icons.close, size: 18),
-                  deleteIconColor: PictoColors.primary,
-                  deleteButtonTooltipMessage: "$tag 빼기",
-                  onDeleted: () => Get.find<TagSelectionViewModel>().removeTag(tag),
+    final viewModel = Get.find<TagSelectionViewModel>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(
+          title,
+          padding: const EdgeInsets.fromLTRB(pagePadding, 12, 8, 0),
+          trailing: tags.length < 2
+              ? null
+              : Obx(
+                  () => TextButton(
+                    onPressed: () => viewModel.toggleAll(tags),
+                    child: Text(viewModel.selectedTags.containsAll(tags) ? "모두 빼기" : "모두 고르기"),
+                  ),
                 ),
-            ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: pagePadding),
+          child: Obx(
+            () => Wrap(
+              spacing: 8,
+              children: [
+                for (final tag in tags)
+                  _TagChip(
+                    tag: tag,
+                    selected: viewModel.selectedTags.contains(tag),
+                    onTap: () => viewModel.toggle(tag),
+                  ),
+              ],
+            ),
           ),
-          Text(
-            "이 태그가 붙은 사진만 지도에 보여요. 내 사진과 폴더 사진은 태그와 상관없이 보여요.",
-            style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _TagChip extends StatelessWidget {
+  const _TagChip({required this.tag, required this.selected, required this.onTap});
+
+  final String tag;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilterChip(
+      label: Text(tagLabel(tag)),
+      labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: selected ? Colors.white : PictoColors.ink,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
-        ],
-      ),
+      selected: selected,
+      onSelected: (_) => onTap(),
     );
   }
 }
@@ -164,7 +152,11 @@ class _SaveBar extends StatelessWidget {
                   children: [
                     Text("태그 ${viewModel.selectedTags.length}개", style: textTheme.titleSmall),
                     Text(
-                      viewModel.isChanged ? "저장하면 지도에 반영돼요" : "바뀐 내용이 없어요",
+                      viewModel.selectedTags.isEmpty
+                          ? "다른 사람의 사진이 보이지 않아요"
+                          : viewModel.isChanged
+                              ? "저장하면 지도에 반영돼요"
+                              : "바뀐 내용이 없어요",
                       style: textTheme.bodySmall,
                     ),
                   ],

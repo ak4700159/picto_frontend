@@ -1,18 +1,3 @@
-import 'dart:ui';
-
-Color getColorFromUserId(int userId) {
-  final int hash = userId.hashCode;
-  final int r = (hash & 0xFF0000) >> 16;
-  final int g = (hash & 0x00FF00) >> 8;
-  final int b = (hash & 0x0000FF);
-  return Color.fromARGB(255, r, g, b);
-}
-
-String formatDate(int timestamp) {
-  final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-  return date.toLocal().toString().substring(0, "0000-00-00 00:00".length);
-}
-
 String formatDateKorean(int timestamp) {
   final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
 
@@ -37,7 +22,7 @@ String convertNaturalKorean(String target) {
   for (var i = 0; i < words.length; i++) {
     String word = words[i];
     // *, # 제거
-    word = word.replaceAll('*', '').replaceAll('#', '').replaceAll(':', '  ');
+    word = word.replaceAll('*', '').replaceAll('#', '');
     fullText += emoji.hasMatch(word)
         ? word
         : word.replaceAllMapped(RegExp(r'(\S)(?=\S)'), (m) => '${m[1]}\u200D');

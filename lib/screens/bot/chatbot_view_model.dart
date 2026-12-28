@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
-import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:picto_frontend/models/chatbot_msg.dart';
 import 'package:picto_frontend/models/chatbot_room.dart';
 import 'package:picto_frontend/models/photo_data.dart';
@@ -168,13 +167,11 @@ class ChatbotViewModel extends GetxController {
     final rest = maxPhotos - attachments.length;
     if (rest <= 0) return;
     try {
-      final files = await pickImagesUsingImagePicker(rest);
+      final files = await pickPhotos(rest);
       if (files.isEmpty) return;
       attachments.addAll(await Future.wait(
         // 여러 장을 고를 때 장수 제한을 지키지 않는 기기가 있다.
-        files.take(rest).map(
-              (file) async => PhotoData(data: await XFile(file.path!).readAsBytes()),
-            ),
+        files.take(rest).map((file) async => PhotoData(data: await file.readAsBytes())),
       ));
       if (prompt != null) textEditorController.text = prompt;
     } catch (e) {

@@ -97,7 +97,7 @@ class _FailedView extends StatelessWidget {
     return EmptyView(
       icon: Icons.cloud_off_outlined,
       title: "사진을 불러오지 못했어요",
-      message: "네트워크 연결을 확인하고 다시 시도해 주세요.",
+      message: "네트워크 연결을 확인하고 다시 시도해주세요.",
       action: OutlinedButton(onPressed: onRetry, child: const Text("다시 시도")),
     );
   }

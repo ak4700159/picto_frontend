@@ -6,6 +6,7 @@ import 'package:picto_frontend/screens/bot/chatbot_photo.dart';
 import 'package:picto_frontend/screens/bot/chatbot_view_model.dart';
 import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/widgets/pictory_icon.dart';
 
 /// 방 목록의 한 줄. 첫 질문을 제목으로 쓴다.
 class ChatbotRoomTile extends StatelessWidget {
@@ -33,7 +34,8 @@ class ChatbotRoomTile extends StatelessWidget {
                 dimension: 52,
                 child: ChatbotPhoto(
                   data: room.messages.expand((msg) => msg.images).firstOrNull?.data,
-                  placeholder: Image.asset('assets/images/pictory_color.png', width: 30),
+                  placeholder:
+                      const PictoryIcon(size: 28, selected: true, color: PictoColors.primary),
                 ),
               ),
               Expanded(

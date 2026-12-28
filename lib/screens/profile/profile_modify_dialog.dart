@@ -8,7 +8,7 @@ import 'package:picto_frontend/utils/popup.dart';
 import 'package:picto_frontend/utils/validator.dart';
 import 'package:picto_frontend/widgets/loading_button.dart';
 
-/// 별칭, 소개, 공개 여부를 바꾸는 창
+/// 닉네임, 소개, 공개 여부를 바꾸는 창
 void showProfileModifyDialog() {
   Get.dialog(barrierDismissible: false, const _ProfileModifyDialog());
 }
@@ -73,8 +73,8 @@ class _ProfileModifyDialogState extends State<_ProfileModifyDialog> {
                   controller: _accountController,
                   maxLength: 10,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: "별칭"),
-                  // 띄어쓰기만 적은 별칭은 서버가 받지 않는다.
+                  decoration: const InputDecoration(labelText: "닉네임"),
+                  // 띄어쓰기만 적은 닉네임은 서버가 받지 않는다.
                   validator: (value) => accountValidator(value?.trim()),
                 ),
                 const SizedBox(height: 16),
