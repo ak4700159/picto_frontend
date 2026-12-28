@@ -1,19 +1,21 @@
-import 'package:picto_frontend/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:picto_frontend/theme.dart';
 
+/// 글자로 된 앱 로고
 class PictoTextLogo extends StatelessWidget {
-  const PictoTextLogo({super.key});
+  const PictoTextLogo({super.key, this.fontSize = 28});
+
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       'PICTO',
-      style: TextStyle(
-        fontFamily: "Roboto",
-        fontSize: 28,
-        color: PictoColors.primary,
-        fontWeight: FontWeight.w700,
-      ),
+      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w800,
+            color: PictoColors.primary,
+          ),
     );
   }
 }

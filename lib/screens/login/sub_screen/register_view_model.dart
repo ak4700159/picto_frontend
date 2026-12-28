@@ -4,18 +4,11 @@ import 'package:picto_frontend/screens/map/google_map/google_map_view_model.dart
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:picto_frontend/utils/validator.dart';
 
 class RegisterViewModel extends GetxController {
-  String name = "";
-  String accountName = "";
-  String passwd = "";
-  String passwdCheck = "";
-  String emailCode = "";
-  final RxString email = "".obs;
-  final RxBool isPasswordVisible = true.obs;
+  String email = "";
 
-  // 이메일 중복 검사 통과 여부
+  // 이메일 중복 확인 통과 여부
   final RxBool isEmailAvailable = false.obs;
   // 인증 코드 전송 여부
   final RxBool isEmailCodeSend = false.obs;
@@ -28,84 +21,63 @@ class RegisterViewModel extends GetxController {
   final RxBool emailCodeVerifyLoading = false.obs;
   final RxBool registerLoading = false.obs;
 
-  void togglePasswordVisible() {
-    isPasswordVisible.toggle();
-  }
-
-  // 이메일을 고치면 중복 검사와 인증을 다시 해야 한다.
+  // 이메일을 고치면 중복 확인과 인증을 다시 해야 한다.
   void changeEmail(String value) {
-    email.value = value;
-    emailCode = "";
+    email = value;
     isEmailAvailable.value = false;
     isEmailCodeSend.value = false;
     isEmailCodeAuth.value = false;
   }
 
-  Future<void> validateEmail() async {
-    final invalid = emailValidator(email.value);
-    if (invalid != null) {
-      showMsgPopup(invalid);
-      return;
-    }
+  Future<void> checkEmail() async {
     await _request(emailCheckLoading, "이메일을 확인하지 못했습니다.", () async {
-      await UserManagerApi().checkEmail(email.value);
+      await UserManagerApi().checkEmail(email);
       isEmailAvailable.value = true;
-      showMsgPopup("사용 가능한 이메일입니다.");
     });
   }
 
   Future<void> sendEmailCode() async {
     await _request(emailCodeSendLoading, "인증코드를 보내지 못했습니다.", () async {
-      await UserManagerApi().sendEmailCode(email.value);
+      await UserManagerApi().sendEmailCode(email);
       isEmailCodeSend.value = true;
-      showMsgPopup("인증코드를 전송하였습니다.");
+      showMsgPopup("인증코드를 메일로 보냈습니다.");
     });
   }
 
-  Future<void> verifyEmailCode() async {
-    final invalid = emailCodeValidator(emailCode);
-    if (invalid != null) {
-      showMsgPopup(invalid);
-      return;
-    }
+  Future<void> verifyEmailCode(String code) async {
     await _request(emailCodeVerifyLoading, "인증코드를 확인하지 못했습니다.", () async {
-      final failure = await UserManagerApi().verifyEmailCode(email: email.value, code: emailCode);
+      final failure = await UserManagerApi().verifyEmailCode(email: email, code: code);
       if (failure != null) {
         showErrorPopup(failure);
         return;
       }
       isEmailCodeAuth.value = true;
-      showMsgPopup("인증코드 확인되었습니다!");
     });
   }
 
-  Future<void> signup() async {
-    final notReady = _getNotReadyMessage();
-    if (notReady != null) {
-      showMsgPopup(notReady);
+  Future<void> signup({
+    required String password,
+    required String name,
+    required String accountName,
+  }) async {
+    if (!isEmailCodeAuth.value) {
+      showErrorPopup(isEmailAvailable.value ? "이메일 인증을 먼저 완료해주세요." : "이메일 중복 확인을 먼저 해주세요.");
       return;
     }
-    await _request(registerLoading, "회원 가입하지 못했습니다.", () async {
+    await _request(registerLoading, "회원가입하지 못했습니다.", () async {
       final position = Get.find<GoogleMapViewModel>().positionOrDefault;
       await UserManagerApi().signup(
-        email: email.value,
-        password: passwd,
+        email: email,
+        password: password,
         name: name,
         accountName: accountName,
         lat: position.latitude,
         lng: position.longitude,
       );
-      resetController();
+      reset();
       Get.offAllNamed('/login');
-      showMsgPopup("회원 가입되었습니다. 로그인해주세요!");
+      showMsgPopup("회원가입했습니다. 로그인해주세요.");
     });
-  }
-
-  String? _getNotReadyMessage() {
-    if (!isEmailAvailable.value) return "이메일 중복 검사를 해주세요.";
-    if (!isEmailCodeAuth.value) return "이메일 인증을 완료해주세요.";
-    if (passwd != passwdCheck) return "비밀번호가 일치하지 않습니다.";
-    return null;
   }
 
   // 서버에 요청하고, 실패하면 이유를 알린다.
@@ -121,12 +93,5 @@ class RegisterViewModel extends GetxController {
     }
   }
 
-  void resetController() {
-    name = "";
-    accountName = "";
-    passwd = "";
-    passwdCheck = "";
-    isPasswordVisible.value = true;
-    changeEmail("");
-  }
+  void reset() => changeEmail("");
 }

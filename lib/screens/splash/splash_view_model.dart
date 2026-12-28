@@ -8,7 +8,7 @@ import 'package:picto_frontend/utils/popup.dart';
 
 // 앱을 켜면 현재 위치를 찾고, 로그인한 적이 있으면 바로 지도로, 없으면 소개 화면으로 이동한다.
 class SplashViewModel extends GetxController {
-  final RxString statusMsg = "로딩중...".obs;
+  final RxString statusMsg = "현재 위치를 확인하고 있어요".obs;
 
   @override
   void onReady() {
@@ -20,13 +20,13 @@ class SplashViewModel extends GetxController {
     await Get.find<GoogleMapViewModel>().startLocationTracking();
     await AuthSession().load();
     if (!AuthSession().isLoggedIn) {
-      statusMsg.value = "안녕하세요! 처음 접속하시네요 반가워요!";
+      statusMsg.value = "반가워요! PICTO를 소개해 드릴게요";
       await Future.delayed(const Duration(seconds: AppConfig.stopScreenSec));
       Get.offNamed('/guide');
       return;
     }
 
-    statusMsg.value = "데이터 초기화 중 ... ";
+    statusMsg.value = "사진과 폴더를 불러오고 있어요";
     try {
       await Get.find<LoginViewModel>().enterApp();
     } catch (e) {

@@ -1,13 +1,11 @@
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/screens/login/password_field.dart';
 import 'package:picto_frontend/screens/login/sub_screen/register_view_model.dart';
-import 'package:picto_frontend/screens/map/top_box.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
-
-import '../../../utils/get_widget.dart';
-import '../../../utils/validator.dart';
+import 'package:picto_frontend/utils/validator.dart';
+import 'package:picto_frontend/widgets/loading_button.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -17,54 +15,119 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _viewModel = Get.find<RegisterViewModel>();
   final _formKey = GlobalKey<FormState>();
-  final _registerController = Get.find<RegisterViewModel>();
+  final _passwordController = TextEditingController();
+  final _passwordCheckController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _accountController = TextEditingController();
+
+  // 가입하기를 한 번 누른 뒤에는 고치는 대로 다시 검사해 오류 표시를 지운다.
+  bool _submitted = false;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _passwordCheckController.dispose();
+    _nameController.dispose();
+    _accountController.dispose();
+    super.dispose();
+  }
+
+  void _signup() {
+    setState(() => _submitted = true);
+    final invalidFields = _formKey.currentState?.validateGranularly() ?? {};
+    if (invalidFields.isNotEmpty) {
+      // 인증코드 칸은 나중에 나타나 목록의 뒤에 있으므로, 화면에서 가장 위에 있는 칸을 찾는다.
+      final topmost = invalidFields
+          .map((field) => field.context)
+          .reduce((a, b) => _topOf(a) <= _topOf(b) ? a : b);
+      Scrollable.ensureVisible(
+        topmost,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 300),
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _viewModel.signup(
+      password: _passwordController.text,
+      name: _nameController.text.trim(),
+      accountName: _accountController.text.trim(),
+    );
+  }
+
+  double _topOf(BuildContext field) =>
+      (field.findRenderObject() as RenderBox).localToGlobal(Offset.zero).dy;
+
+  void _confirmLeave() {
+    showConfirmDialog(
+      title: "가입을 그만둘까요?",
+      message: "작성한 내용이 사라집니다.",
+      confirmText: "그만두기",
+      destructive: true,
+      onConfirm: () {
+        _viewModel.reset();
+        Get.offAllNamed('/login');
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        showConfirmDialog(
-          title: "가입을 그만둘까요?",
-          message: "작성한 내용이 사라집니다.",
-          confirmText: "그만두기",
-          destructive: true,
-          onConfirm: () {
-            _registerController.resetController();
-            Get.offAllNamed('/login');
-          },
-        );
+        if (!didPop) _confirmLeave();
       },
       child: GestureDetector(
-        onTap: () {
-          FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
-        },
+        // 입력칸 밖을 누르면 키보드를 내린다.
+        onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          body: SingleChildScrollView(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+          appBar: AppBar(title: const Text("회원가입")),
+          body: SafeArea(
+            top: false,
+            child: Column(
               children: [
-                Column(
-                  children: [
-                    TopBox(size: 0.1),
-                    // 픽토 로고
-                    Text('PICTO',
-                        style: TextStyle(
-                          fontSize: 28,
-                          color: PictoColors.primary,
-                          fontWeight: FontWeight.bold,
-                        )),
-                    Image.asset("assets/images/picto_logo.png",
-                        colorBlendMode: BlendMode.modulate,
-                        opacity: const AlwaysStoppedAnimation(0.4)),
-                    TopBox(size: 0.07),
-                    _getForm(context),
-                    TopBox(size: 0.07),
-                    Obx(() => _getRegisterButton(context)),
-                    TopBox(size: 0.07),
-                  ],
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(pagePadding, 12, pagePadding, 24),
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: _submitted
+                          ? AutovalidateMode.onUserInteraction
+                          : AutovalidateMode.disabled,
+                      child: Column(
+                        spacing: 28,
+                        children: [
+                          const _EmailStep(),
+                          const _EmailCodeStep(),
+                          _PasswordStep(
+                            password: _passwordController,
+                            passwordCheck: _passwordCheckController,
+                          ),
+                          _NameStep(
+                            name: _nameController,
+                            account: _accountController,
+                            onSubmitted: _signup,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Obx(
+                      () => LoadingButton(
+                        label: "가입하기",
+                        loading: _viewModel.registerLoading.value,
+                        onPressed: _signup,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -73,224 +136,333 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
     );
   }
+}
 
-  Widget _getForm(BuildContext context) {
-    return SizedBox(
-      width: MediaQuery.sizeOf(context).width * 0.9,
-      child: Form(
-        key: _formKey,
-        child: Column(
+/// 가입 순서의 한 단계. 끝낸 단계는 번호 대신 체크 표시를 보여준다.
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.number,
+    required this.title,
+    required this.done,
+    required this.children,
+  });
+
+  final int number;
+  final String title;
+  final bool done;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 8,
           children: [
-            _padding(
-              child: TextFormField(
-                style: _inputTextStyle,
-                keyboardType: TextInputType.name,
-                decoration: _getDecoration(label: "이름", hintText: "홍길동"),
-                validator: nameValidator,
-                onSaved: (value) => _registerController.name = value!,
-              ),
+            CircleAvatar(
+              radius: 12,
+              backgroundColor: done ? PictoColors.primary : PictoColors.primaryTint,
+              child: done
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  : Text(
+                      "$number",
+                      style: textTheme.labelMedium?.copyWith(
+                        color: PictoColors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
             ),
-            _padding(
-              child: TextFormField(
-                style: _inputTextStyle,
-                keyboardType: TextInputType.name,
-                decoration: _getDecoration(label: "계정명", hintText: "Hong"),
-                validator: accountValidator,
-                onSaved: (value) => _registerController.accountName = value!,
-              ),
-            ),
-            Obx(() => _getEmailField()),
-            // 이메일 중복 검사 이후 인증코드 전송 가능
-            Obx(
-              () => _registerController.isEmailAvailable.value
-                  ? _getEmailAuthWidget(context)
-                  : const SizedBox.shrink(),
-            ),
-            Obx(
-              () => _getPasswordField(
-                label: "비밀번호",
-                onSaved: (value) => _registerController.passwd = value!,
-              ),
-            ),
-            Obx(
-              () => _getPasswordField(
-                label: "비밀번호 재입력",
-                onSaved: (value) => _registerController.passwdCheck = value!,
-              ),
-            ),
+            Expanded(child: Text(title, style: textTheme.titleMedium)),
+            if (done)
+              Text("완료", style: textTheme.labelMedium?.copyWith(color: PictoColors.primary)),
           ],
         ),
-      ),
+        const SizedBox(height: 12),
+        ...children,
+      ],
     );
   }
+}
 
-  // 이메일 입력칸 + 중복 검사 버튼
-  Widget _getEmailField() {
-    final isAvailable = _registerController.isEmailAvailable.value;
-    return IntrinsicHeight(
-      child: _padding(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 6,
-              child: TextFormField(
-                style: _inputTextStyle,
-                keyboardType: TextInputType.emailAddress,
-                decoration: _getDecoration(label: "이메일", hintText: "your@email.com"),
-                validator: emailValidator,
-                onChanged: _registerController.changeEmail,
-                readOnly: isAvailable || _registerController.emailCheckLoading.value,
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Container(
-                margin: EdgeInsets.only(left: 8),
-                decoration: _buttonDecoration,
-                child: TextButton(
-                  onPressed: isAvailable ? null : _registerController.validateEmail,
-                  child: _registerController.emailCheckLoading.value
-                      ? _getLoadingText("처리중")
-                      : Text(isAvailable ? "사용 가능" : "중복 검사", style: _buttonTextStyle),
-                ),
-              ),
-            )
-          ],
-        ),
-      ),
-    );
+class _EmailStep extends StatefulWidget {
+  const _EmailStep();
+
+  @override
+  State<_EmailStep> createState() => _EmailStepState();
+}
+
+class _EmailStepState extends State<_EmailStep> {
+  final _viewModel = Get.find<RegisterViewModel>();
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+  final _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
   }
 
-  Widget _getPasswordField({required String label, required FormFieldSetter<String> onSaved}) {
-    final isHidden = _registerController.isPasswordVisible.value;
-    return _padding(
-      child: TextFormField(
-        style: _inputTextStyle,
-        obscureText: isHidden,
-        decoration: _getDecoration(
-          label: label,
-          suffixIcon: IconButton(
-            icon: Icon(isHidden ? Icons.visibility_off : Icons.visibility),
-            onPressed: _registerController.togglePasswordVisible,
-          ),
-        ),
-        validator: newPasswdValidator,
-        onSaved: onSaved,
-      ),
-    );
+  void _check() {
+    if (!(_fieldKey.currentState?.validate() ?? false)) return;
+    _focusNode.unfocus();
+    _viewModel.checkEmail();
   }
 
-  Widget _getRegisterButton(BuildContext context) {
-    return Container(
-      decoration: _buttonDecoration,
-      width: MediaQuery.sizeOf(context).width * 0.7,
-      height: MediaQuery.sizeOf(context).height * 0.06,
-      padding: const EdgeInsets.all(2.0),
-      child: _registerController.registerLoading.value
-          ? Center(child: CircularProgressIndicator(color: Colors.white))
-          : TextButton(
-              onPressed: () {
-                if (!(_formKey.currentState?.validate() ?? false)) return;
-                _formKey.currentState?.save();
-                _registerController.signup();
-              },
-              child: Text("회원 가입", style: _buttonTextStyle.copyWith(fontSize: 16)),
-            ),
-    );
+  void _change() {
+    _viewModel.changeEmail(_viewModel.email);
+    _focusNode.requestFocus();
   }
 
-  // 인증코드 입력칸 + 전송/확인 버튼
-  Widget _getEmailAuthWidget(BuildContext context) {
-    final isSent = _registerController.isEmailCodeSend.value;
-    return IntrinsicHeight(
-      child: _padding(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (isSent)
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final isAvailable = _viewModel.isEmailAvailable.value;
+      final loading = _viewModel.emailCheckLoading.value;
+      // 인증코드를 주고받는 동안 이메일이 바뀌면 다른 이메일의 결과가 남는다.
+      final canChange =
+          !_viewModel.emailCodeSendLoading.value && !_viewModel.emailCodeVerifyLoading.value;
+      return _Step(
+        number: 1,
+        title: "이메일 확인",
+        done: isAvailable,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
               Expanded(
                 child: TextFormField(
-                  style: _inputTextStyle,
+                  key: _fieldKey,
+                  focusNode: _focusNode,
+                  readOnly: isAvailable || loading,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: _getDecoration(label: "인증코드", hintText: "XXXXXX"),
-                  validator: emailCodeValidator,
-                  onChanged: (value) => _registerController.emailCode = value,
-                  readOnly: _registerController.isEmailCodeAuth.value,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: InputDecoration(
+                    labelText: "이메일",
+                    helperText: isAvailable ? "사용할 수 있는 이메일이에요." : "로그인할 때 쓰는 이메일이에요.",
+                  ),
+                  validator: emailValidator,
+                  onChanged: _viewModel.changeEmail,
+                  onFieldSubmitted: (_) => _check(),
                 ),
               ),
-            Expanded(
-              child: Container(
-                margin: EdgeInsets.only(left: 8),
-                height: MediaQuery.sizeOf(context).height * 0.067,
-                decoration: _buttonDecoration,
-                child: _getEmailAuthButton(isSent),
-              ),
+              isAvailable
+                  ? _StepButton(label: "바꾸기", onPressed: canChange ? _change : null)
+                  : _StepButton(label: "중복 확인", loading: loading, onPressed: _check),
+            ],
+          ),
+        ],
+      );
+    });
+  }
+}
+
+class _EmailCodeStep extends StatefulWidget {
+  const _EmailCodeStep();
+
+  @override
+  State<_EmailCodeStep> createState() => _EmailCodeStepState();
+}
+
+class _EmailCodeStepState extends State<_EmailCodeStep> {
+  final _viewModel = Get.find<RegisterViewModel>();
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+
+  void _verify() {
+    final field = _fieldKey.currentState;
+    if (field != null && field.validate()) _viewModel.verifyEmailCode(field.value ?? "");
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final done = _viewModel.isEmailCodeAuth.value;
+      final sending = _viewModel.emailCodeSendLoading.value;
+      return _Step(
+        number: 2,
+        title: "인증코드",
+        done: done,
+        children: [
+          if (done)
+            const _StepText("이메일 인증을 마쳤어요.")
+          else if (!_viewModel.isEmailAvailable.value)
+            const _StepText("이메일을 확인하면 메일로 인증코드를 받을 수 있어요.")
+          else if (!_viewModel.isEmailCodeSend.value)
+            _StepButton(
+              label: "인증코드 받기",
+              loading: sending,
+              onPressed: _viewModel.sendEmailCode,
             )
+          else ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    key: _fieldKey,
+                    autofocus: true,
+                    // 코드는 영문과 숫자로 되어 있다.
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    decoration: const InputDecoration(
+                      labelText: "메일로 받은 인증코드",
+                      helperText: "10분 안에 6자리를 입력해주세요.",
+                      helperMaxLines: 2,
+                    ),
+                    validator: emailCodeValidator,
+                    onFieldSubmitted: (_) => _verify(),
+                  ),
+                ),
+                _StepButton(
+                  label: "확인",
+                  loading: _viewModel.emailCodeVerifyLoading.value,
+                  onPressed: _verify,
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: sending ? null : _viewModel.sendEmailCode,
+                child: Text(sending ? "보내는 중이에요" : "인증코드 다시 받기"),
+              ),
+            ),
           ],
-        ),
+        ],
+      );
+    });
+  }
+}
+
+class _PasswordStep extends StatelessWidget {
+  const _PasswordStep({required this.password, required this.passwordCheck});
+
+  final TextEditingController password;
+  final TextEditingController passwordCheck;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([password, passwordCheck]),
+      builder: (context, _) => _Step(
+        number: 3,
+        title: "비밀번호",
+        done: newPasswdValidator(password.text) == null && password.text == passwordCheck.text,
+        children: [
+          PasswordField(
+            controller: password,
+            label: "비밀번호",
+            helperText: "8자 이상 64자 이하로 정해주세요.",
+            validator: newPasswdValidator,
+          ),
+          const SizedBox(height: 12),
+          PasswordField(
+            controller: passwordCheck,
+            label: "비밀번호 다시 입력",
+            validator: (value) => (value?.isEmpty ?? true)
+                ? "비밀번호를 한 번 더 입력해주세요."
+                : value == password.text
+                    ? null
+                    : "비밀번호가 일치하지 않습니다.",
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _getEmailAuthButton(bool isSent) {
-    if (_registerController.isEmailCodeAuth.value) {
-      return Center(child: Text("이메일 인증 성공", style: _buttonTextStyle));
-    }
-    if (_registerController.emailCodeSendLoading.value) {
-      return Center(child: _getLoadingText("인증 코드 전송 중"));
-    }
-    if (_registerController.emailCodeVerifyLoading.value) {
-      return Center(child: _getLoadingText("인증 코드 확인 중"));
-    }
-    return TextButton(
-      onPressed: isSent ? _registerController.verifyEmailCode : _registerController.sendEmailCode,
-      child: Text(isSent ? "인증 코드 확인" : "인증 코드 전송", style: _buttonTextStyle),
+class _NameStep extends StatelessWidget {
+  const _NameStep({required this.name, required this.account, required this.onSubmitted});
+
+  final TextEditingController name;
+  final TextEditingController account;
+  final VoidCallback onSubmitted;
+
+  // 띄어쓰기만 적은 이름은 서버가 받지 않는다.
+  static String? _validateName(String? value) => nameValidator(value?.trim());
+
+  static String? _validateAccount(String? value) => accountValidator(value?.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([name, account]),
+      builder: (context, _) => _Step(
+        number: 4,
+        title: "이름",
+        done: _validateName(name.text) == null && _validateAccount(account.text) == null,
+        children: [
+          TextFormField(
+            controller: name,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.name],
+            decoration: const InputDecoration(labelText: "이름", helperText: "10자까지 쓸 수 있어요."),
+            validator: _validateName,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: account,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.nickname],
+            decoration: const InputDecoration(
+              labelText: "닉네임",
+              helperText: "다른 사람에게 보여요. 10자까지 쓸 수 있어요.",
+              helperMaxLines: 2,
+            ),
+            validator: _validateAccount,
+            onFieldSubmitted: (_) => onSubmitted(),
+          ),
+        ],
+      ),
     );
   }
+}
 
-  Widget _getLoadingText(String text) {
-    return AnimatedTextKit(
-      key: ValueKey(text),
-      animatedTexts: [
-        FadeAnimatedText(
-          text,
-          duration: Duration(seconds: 1),
-          textStyle: _buttonTextStyle,
-          textAlign: TextAlign.center,
-        ),
-      ],
-      repeatForever: true,
+/// 단계마다 서버에 확인하는 버튼. 채운 버튼은 맨 아래 "가입하기" 하나만 둔다.
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.label, this.loading = false, required this.onPressed});
+
+  final String label;
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        // 옆에 있는 입력칸과 높이를 맞춘다.
+        minimumSize: const Size(88, 56),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        foregroundColor: PictoColors.primary,
+      ),
+      onPressed: loading ? null : onPressed,
+      child: loading
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : Text(label),
     );
   }
+}
 
-  Widget _padding({required Widget child}) =>
-      Padding(padding: const EdgeInsets.all(4.0), child: child);
+class _StepText extends StatelessWidget {
+  const _StepText(this.text);
 
-  InputDecoration _getDecoration({required String label, String? hintText, Widget? suffixIcon}) {
-    return getCustomInputDecoration(
-      label: label,
-      hintText: hintText,
-      suffixIcon: suffixIcon,
-      borderRadius: BorderRadius.circular(25),
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
     );
   }
-
-  static const _inputTextStyle = TextStyle(
-    fontSize: 12,
-    fontFamily: "NotoSansKR",
-    fontWeight: FontWeight.w600,
-  );
-
-  static const _buttonTextStyle = TextStyle(
-    fontSize: 13,
-    fontFamily: "NotoSansKR",
-    fontWeight: FontWeight.w600,
-    color: Colors.white,
-  );
-
-  static final _buttonDecoration = BoxDecoration(
-    borderRadius: BorderRadius.circular(25),
-    color: PictoColors.primary,
-  );
 }

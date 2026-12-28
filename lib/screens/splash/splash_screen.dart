@@ -1,8 +1,7 @@
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/config/app_config.dart';
 import 'package:picto_frontend/screens/splash/splash_view_model.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/widgets/picto_logo.dart';
 
 class SplashScreen extends StatelessWidget {
@@ -10,34 +9,34 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final splashController = Get.find<SplashViewModel>();
+    final viewModel = Get.find<SplashViewModel>();
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            PictoLogo(
-              scale: 1,
-              fontSize: 30,
-            ),
-            SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.03,
-              child: Obx(
-                () => AnimatedTextKit(
-                  // 문구가 바뀌면 새 문구로 다시 시작한다.
-                  key: ValueKey(splashController.statusMsg.value),
-                  animatedTexts: [
-                    FadeAnimatedText(
-                      splashController.statusMsg.value,
-                      duration: Duration(seconds: AppConfig.stopScreenSec),
-                      textStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                    ),
-                  ],
-                  repeatForever: true,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(pagePadding),
+          child: Column(
+            children: [
+              const Expanded(child: Center(child: PictoLogo(scale: 1.2, fontSize: 32))),
+              const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              const SizedBox(height: 16),
+              Obx(
+                () => AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: Text(
+                    viewModel.statusMsg.value,
+                    key: ValueKey(viewModel.statusMsg.value),
+                    style:
+                        Theme.of(context).textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 28),
+            ],
+          ),
         ),
       ),
     );

@@ -16,30 +16,20 @@ import 'package:picto_frontend/services/session_scheduler_service/session_socket
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
 
-enum LoginStatus { idle, loading, failed }
-
 class LoginViewModel extends GetxController {
-  final RxBool isPasswordVisible = true.obs;
-  final RxString passwd = "".obs;
-  final RxString email = "".obs;
-  final Rx<LoginStatus> loginStatus = LoginStatus.idle.obs;
-  final RxInt sliderIdx = 0.obs;
-  final RxInt guideSliderIdx = 0.obs;
+  // 서버의 응답을 기다리는 중
+  final RxBool loading = false.obs;
 
-  void togglePasswordVisible() {
-    isPasswordVisible.toggle();
-  }
-
-  Future<void> login() async {
-    if (loginStatus.value == LoginStatus.loading) return;
-    loginStatus.value = LoginStatus.loading;
+  Future<void> login({required String email, required String password}) async {
+    if (loading.value) return;
+    loading.value = true;
     try {
-      await UserManagerApi().signin(email.value, passwd.value);
+      await UserManagerApi().signin(email, password);
       await enterApp();
-      loginStatus.value = LoginStatus.idle;
     } catch (e) {
-      loginStatus.value = LoginStatus.failed;
       showErrorPopup(errorMessage(e, "로그인하지 못했습니다. 잠시 후 다시 시도해주세요."));
+    } finally {
+      loading.value = false;
     }
   }
 
@@ -73,8 +63,6 @@ class LoginViewModel extends GetxController {
     Get.find<ComfyuiViewModel>().reset();
     Get.find<UploadViewModel>().removeSelectedPhoto();
     PhotoStoreApi().clearCache();
-    email.value = "";
-    passwd.value = "";
     Get.offAllNamed('/login');
   }
 }

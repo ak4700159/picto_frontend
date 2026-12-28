@@ -1,33 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:picto_frontend/widgets/picto_text_logo.dart';
 
+/// 그림과 앱 이름으로 된 로고
 class PictoLogo extends StatelessWidget {
   const PictoLogo({super.key, required this.scale, required this.fontSize});
 
+  /// 그림의 크기. 값이 클수록 작아진다(2이면 절반).
   final double scale;
+
+  /// 앱 이름의 크기. 0이면 그림만 보여준다.
   final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(100),
-          ),
-          child: Image.asset(
-            'assets/images/picto_logo.png',
-            fit: BoxFit.cover,
-            scale: scale,
-          ),
-        ),
-        SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.03,
-        ),
-        Text(
-          "PICTO",
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: fontSize),
-        )
+        Image.asset('assets/images/picto_logo.png', scale: scale),
+        if (fontSize > 0) ...[
+          const SizedBox(height: 12),
+          PictoTextLogo(fontSize: fontSize),
+        ],
       ],
     );
   }
