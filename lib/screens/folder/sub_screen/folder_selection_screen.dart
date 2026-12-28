@@ -1,198 +1,182 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/models/folder.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
+import 'package:picto_frontend/screens/folder/sub_screen/folder_cover.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/folder_selection_view_model.dart';
-import 'package:picto_frontend/screens/map/top_box.dart';
-import 'package:picto_frontend/utils/functions.dart';
+import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/widgets/empty_view.dart';
+import 'package:picto_frontend/widgets/loading_button.dart';
+import 'package:picto_frontend/widgets/photo_thumbnail.dart';
 
-import '../../../models/folder.dart';
-
+/// 사진 한 장을 복사할 폴더를 고르는 화면
 class FolderSelectionScreen extends StatelessWidget {
   FolderSelectionScreen({super.key});
 
-  final int selectedPhotoId = Get.arguments["photoId"];
-  final viewModel = Get.find<FolderSelectionViewModel>();
-  final folderViewModel = Get.find<FolderViewModel>();
+  final int _photoId = Get.arguments["photoId"];
+
+  Future<void> _copy(BuildContext context) async {
+    final copied = await Get.find<FolderSelectionViewModel>().copyPhoto(photoId: _photoId);
+    // 복사하는 동안 이 화면에서 나갔으면 다른 화면을 닫지 않는다.
+    if (copied && context.mounted) Get.back();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final folderViewModel = Get.find<FolderViewModel>();
+    final viewModel = Get.find<FolderSelectionViewModel>();
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        scrolledUnderElevation: 0,
-        backgroundColor: Colors.white,
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.folder_copy,
-              color: PictoColors.primary,
-            ),
-            Text(
-              "  폴더 선택 후 복사",
-              style: TextStyle(
-                fontFamily: "NotoSansKR",
-                fontWeight: FontWeight.w500,
-                fontSize: 16,
-                color: Colors.black,
-              ),
-            )
-          ],
-        ),
-      ),
+      appBar: AppBar(title: const Text("폴더에 복사")),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TopBox(size: 0.05),
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.65,
-            child: SingleChildScrollView(
-              child: Column(
-                children: _getFolderList(context),
-              ),
-            ),
-          ),
-          TopBox(size: 0.05),
-          SizedBox(
-            width: MediaQuery.sizeOf(context).width * 0.8,
-            height: MediaQuery.sizeOf(context).height * 0.07,
-            child: FloatingActionButton(
-              onPressed: () => viewModel.copyPhoto(photoId: selectedPhotoId),
-              backgroundColor: PictoColors.primary,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          Expanded(
+            child: Obx(() {
+              final folders = folderViewModel.folders.values.toList()
+                ..sort((a, b) => a.name.compareTo(b.name));
+              bool hasPhoto(Folder folder) =>
+                  folderViewModel.isPhotoInFolder(folderId: folder.folderId, photoId: _photoId);
+              final available = folders.where((folder) => !hasPhoto(folder)).toList();
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 16),
                 children: [
-                  Icon(
-                    Icons.drive_file_move,
-                    color: Colors.white,
-                  ),
-                  Text(
-                    "   복사",
-                    style: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontWeight: FontWeight.w500,
-                      fontSize: 16,
-                      color: Colors.white,
+                  _PhotoHeader(photoId: _photoId),
+                  if (available.isEmpty)
+                    EmptyView(
+                      icon: Icons.create_new_folder_outlined,
+                      title: "복사할 수 있는 폴더가 없어요",
+                      message: "새 폴더를 만들면 이 사진을 담을 수 있어요.",
+                      action: OutlinedButton(
+                        onPressed: () => Get.toNamed('/folder/create'),
+                        child: const Text("폴더 만들기"),
+                      ),
                     ),
-                  ),
+                  for (final folder in available)
+                    _FolderTile(
+                      folder: folder,
+                      selected: viewModel.selectedFolderIds.contains(folder.folderId),
+                      onToggle: viewModel.isCopying.value
+                          ? null
+                          : () => viewModel.toggle(folder.folderId),
+                    ),
+                  for (final folder in folders.where(hasPhoto)) _SavedFolderTile(folder: folder),
                 ],
-              ),
-            ),
-          )
+              );
+            }),
+          ),
+          const Divider(),
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(pagePadding, 12, pagePadding, 20),
+            child: Obx(() {
+              final count = viewModel.selectedFolderIds.length;
+              return LoadingButton(
+                label: count == 0 ? "복사할 폴더를 골라 주세요" : "$count개 폴더에 복사",
+                loading: viewModel.isCopying.value,
+                onPressed: count == 0 ? null : () => _copy(context),
+              );
+            }),
+          ),
         ],
       ),
     );
   }
+}
 
-  List<Widget> _getFolderList(BuildContext context) {
-    final folders = folderViewModel.folders.values.toList();
+class _PhotoHeader extends StatelessWidget {
+  const _PhotoHeader({required this.photoId});
 
-    // 1. 정렬 기준에 따라 정렬
-    folders.sort((a, b) {
-      // "default" 폴더는 항상 최상단
-      if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
+  final int photoId;
 
-      // 이미 사진이 존재하는 폴더는 상위로
-      bool aHasPhoto =
-          folderViewModel.isPhotoInFolder(folderId: a.folderId, photoId: selectedPhotoId);
-      bool bHasPhoto =
-          folderViewModel.isPhotoInFolder(folderId: b.folderId, photoId: selectedPhotoId);
-
-      if (aHasPhoto && !bHasPhoto) return -1;
-      if (!aHasPhoto && bHasPhoto) return 1;
-
-      // 그 외는 이름 기준 오름차순
-      return a.name.compareTo(b.name);
-    });
-
-    return folders.map((folder) => _getFolderTile(folder, context)).toList();
-  }
-
-  Widget _getFolderTile(Folder folder, BuildContext context) {
-    return Container(
-      margin: EdgeInsets.all(8),
-      padding: EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey,
-            blurRadius: 1, // 흐림 정도
-            spreadRadius: 0, // 그림자 확산 정도
-            offset: Offset(0, 0), // 그림자 위치 조정
-          )
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 16),
+      child: Row(
+        spacing: 16,
+        children: [
+          SizedBox.square(dimension: 72, child: PhotoThumbnail(photoId: photoId)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text("이 사진을 어디에 담을까요?", style: textTheme.titleMedium),
+                Text(
+                  "여러 폴더를 한 번에 고를 수 있어요.",
+                  style: textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+                ),
+              ],
+            ),
+          ),
         ],
-        color: Colors.white,
       ),
-      child: Obx(() =>
-          !folderViewModel.isPhotoInFolder(folderId: folder.folderId, photoId: selectedPhotoId)
-              ? Row(
-                  children: [
-                    IconButton(
-                        onPressed: () {
-                          // 폴더 정보 화면으로 이동
-                          Get.toNamed('/folder/info', arguments: {
-                            "folder": folder,
-                          });
-                        },
-                        icon: Icon(
-                          Icons.info,
-                          color: PictoColors.primary,
-                        )),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "[폴더명] ${folder.name}",
-                            style: TextStyle(
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                              fontSize: 12,
-                              color: Colors.black,
-                            ),
-                          ),
-                          Text(
-                            "[생성 시점] ${formatDate(folder.sharedDatetime)}",
-                            style: TextStyle(
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                              fontSize: 12,
-                              color: Colors.black,
-                            ),
-                          ),
-                          Text(
-                            "[생성자 계정명] ${folder.getUser(folder.generatorId)?.accountName ?? "알 수 없음"}",
-                            style: TextStyle(
-                              fontFamily: "NotoSansKR",
-                              fontWeight: FontWeight.w500,
-                              fontSize: 12,
-                              color: Colors.black,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Checkbox(
-                      value: viewModel.selectedFolderIds.contains(folder.folderId),
-                      onChanged: (_) => viewModel.toggle(folder.folderId),
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Text(
-                      " \"${folder.name}\" 폴더에는 사진이 존재합니다.",
-                      style: TextStyle(
-                        fontFamily: "NotoSansKR",
-                        fontWeight: FontWeight.w500,
-                        fontSize: 12,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ],
-                )),
+    );
+  }
+}
+
+class _FolderTile extends StatelessWidget {
+  const _FolderTile({required this.folder, required this.selected, required this.onToggle});
+
+  final Folder folder;
+  final bool selected;
+
+  /// 복사하는 동안에는 null이고, 아무것도 누를 수 없다.
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onToggle,
+      tileColor: selected ? PictoColors.surface : null,
+      iconColor: PictoColors.subInk,
+      contentPadding: const EdgeInsets.fromLTRB(pagePadding, 4, 8, 4),
+      leading: FolderCover(folder: folder, size: 52),
+      title: Text(folder.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          "사진 ${folder.photos.length}장",
+          if (folder.isShared) "${folder.users.length}명",
+        ].join(" · "),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: "폴더 정보",
+            icon: const Icon(Icons.info_outline),
+            onPressed: onToggle == null
+                ? null
+                : () => Get.toNamed('/folder/info', arguments: {"folder": folder}),
+          ),
+          Checkbox(
+            value: selected,
+            onChanged: onToggle == null ? null : (_) => onToggle!(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// 사진이 이미 들어 있어 고를 수 없는 폴더
+class _SavedFolderTile extends StatelessWidget {
+  const _SavedFolderTile({required this.folder});
+
+  final Folder folder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: 0.5,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: pagePadding, vertical: 4),
+        leading: FolderCover(folder: folder, size: 52),
+        title: Text(folder.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text("사진 ${folder.photos.length}장"),
+        trailing: Text("이미 있어요", style: Theme.of(context).textTheme.labelMedium),
+      ),
     );
   }
 }

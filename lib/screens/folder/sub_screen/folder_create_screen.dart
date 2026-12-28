@@ -1,136 +1,119 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/screens/folder/folder_view_model.dart';
-import 'package:picto_frontend/screens/map/top_box.dart';
 import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
+import 'package:picto_frontend/theme.dart';
 import 'package:picto_frontend/utils/popup.dart';
-import 'package:picto_frontend/widgets/picto_logo.dart';
+import 'package:picto_frontend/utils/validator.dart';
+import 'package:picto_frontend/widgets/loading_button.dart';
 
-import '../../../utils/get_widget.dart';
-import '../../../utils/validator.dart';
-
-class FolderCreateScreen extends StatelessWidget {
-  FolderCreateScreen({super.key});
-
-  final formKey = GlobalKey<FormState>();
-  final nameController = TextEditingController();
-  final contentController = TextEditingController();
+class FolderCreateScreen extends StatefulWidget {
+  const FolderCreateScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
-      },
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          automaticallyImplyLeading: false,
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.folder_rounded,
-                color: PictoColors.primary,
-                size: 30,
-              ),
-              Text(
-                "  폴더 생성",
-                style: TextStyle(
-                  fontFamily: "NotoSansKR",
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black,
-                ),
-              ),
-            ],
-          ),
-        ),
-        body: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TopBox(size: 0.05),
-                  PictoLogo(
-                    scale: 1.5,
-                    fontSize: 0,
-                  ),
-                  Container(
-                    padding: EdgeInsets.all(8),
-                    width: MediaQuery.sizeOf(context).width * 0.9,
-                    child: TextFormField(
-                      style: TextStyle(
-                          fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                      controller: nameController,
-                      validator: folderNameValidator,
-                      decoration: getCustomInputDecoration(
-                        label: "폴더 제목",
-                        borderRadius: BorderRadius.circular(25),
-                        borderSide: BorderSide(color: Colors.grey, width: 1),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.all(8),
-                    width: MediaQuery.sizeOf(context).width * 0.9,
-                    child: TextFormField(
-                      style: TextStyle(
-                          fontSize: 12, fontFamily: "NotoSansKR", fontWeight: FontWeight.w600),
-                      controller: contentController,
-                      validator: folderContentValidator,
-                      maxLines: 10,
-                      decoration: getCustomInputDecoration(
-                        label: "폴더 내용",
-                        borderRadius: BorderRadius.circular(25),
-                        borderSide: BorderSide(color: Colors.grey, width: 1),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.all(8),
-                    width: MediaQuery.sizeOf(context).width * 0.9,
-                    child: FloatingActionButton(
-                      backgroundColor: PictoColors.primary,
-                      onPressed: _createFolder,
-                      child: Text(
-                        "폴더 생성하기",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.white,
-                          fontFamily: "NotoSansKR",
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  )
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  State<FolderCreateScreen> createState() => _FolderCreateScreenState();
+}
+
+class _FolderCreateScreenState extends State<FolderCreateScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _contentController = TextEditingController();
+  bool _creating = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _contentController.dispose();
+    super.dispose();
   }
 
   Future<void> _createFolder() async {
-    if (!(formKey.currentState?.validate() ?? false)) return;
+    if (_creating || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _creating = true);
     try {
       await FolderManagerApi().createFolder(
-        folderName: nameController.text.trim(),
-        content: contentController.text.trim(),
+        folderName: _nameController.text.trim(),
+        content: _contentController.text.trim(),
       );
-      await Get.find<FolderViewModel>().resetFolder();
-      Get.back();
-      showMsgPopup("새로운 폴더가 생성되었습니다.");
     } on DioException catch (e) {
+      if (mounted) setState(() => _creating = false);
       showErrorPopup(errorMessage(e, "폴더를 만들지 못했습니다."));
+      return;
     }
+    try {
+      await Get.find<FolderViewModel>().resetFolder();
+    } on DioException {
+      // 폴더는 만들어졌다. 폴더 목록을 아래로 당기면 다시 받는다.
+    }
+    if (mounted) Get.back();
+    showMsgPopup("새 폴더를 만들었습니다.");
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return GestureDetector(
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: Scaffold(
+        appBar: AppBar(title: const Text("폴더 만들기")),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 16),
+                  children: [
+                    Text("어떤 사진을 모을까요?", style: textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      "만든 뒤에 친구를 초대할 수 있어요.",
+                      style: textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
+                    ),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: _nameController,
+                      autofocus: true,
+                      enabled: !_creating,
+                      maxLength: 20,
+                      textInputAction: TextInputAction.next,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: folderNameValidator,
+                      decoration: const InputDecoration(
+                        labelText: "폴더 이름",
+                        hintText: "예: 가을 산책",
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _contentController,
+                      enabled: !_creating,
+                      maxLength: 50,
+                      minLines: 3,
+                      maxLines: 5,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: folderContentValidator,
+                      decoration: const InputDecoration(
+                        labelText: "폴더 소개",
+                        hintText: "예: 주말마다 걸으며 찍은 단풍과 하늘",
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 20),
+              child: LoadingButton(label: "만들기", loading: _creating, onPressed: _createFolder),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -1,207 +1,168 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/models/user.dart';
+import 'package:picto_frontend/screens/folder/folder_view_model.dart';
 import 'package:picto_frontend/screens/folder/sub_screen/invite/folder_invitation_view_model.dart';
-import 'package:picto_frontend/screens/map/top_box.dart';
+import 'package:picto_frontend/theme.dart';
+import 'package:picto_frontend/widgets/empty_view.dart';
+import 'package:picto_frontend/widgets/loading_button.dart';
+import 'package:picto_frontend/widgets/section_title.dart';
 import 'package:picto_frontend/widgets/user_avatar.dart';
-import 'package:picto_frontend/utils/validator.dart';
 
-import '../../../../models/user.dart';
-
-class FolderInvitationSendScreen extends StatelessWidget {
+class FolderInvitationSendScreen extends StatefulWidget {
   const FolderInvitationSendScreen({super.key});
 
   @override
+  State<FolderInvitationSendScreen> createState() => _FolderInvitationSendScreenState();
+}
+
+class _FolderInvitationSendScreenState extends State<FolderInvitationSendScreen> {
+  final _viewModel = Get.find<FolderInvitationViewModel>();
+  final int _folderId = Get.arguments["folderId"];
+  final _emailController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel.emailError.value = null;
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addUser() async {
+    final added = await _viewModel.addUser(
+      email: _emailController.text.trim(),
+      folderId: _folderId,
+    );
+    if (added && mounted) _emailController.clear();
+  }
+
+  Future<void> _send() async {
+    final sent = await _viewModel.sendInvitation(folderId: _folderId);
+    if (sent && mounted) Get.back();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final viewModel = Get.find<FolderInvitationViewModel>();
-    final int folderId = Get.arguments["folderId"];
+    final textTheme = Theme.of(context).textTheme;
+    final folderName = Get.find<FolderViewModel>().folders[_folderId]?.displayName;
     return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus(); // 외부 터치 시 키보드 내림
-      },
+      onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.send,
-                color: PictoColors.primary,
-                size: 30,
-              ),
-              Text(
-                "  폴더 공유",
-                style: TextStyle(
-                  fontFamily: "NotoSansKR",
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black,
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: Colors.white,
-        ),
-        body: SingleChildScrollView(
-          child: Column(
-            children: [
-              TopBox(size: 0.05),
-              // 공유할 사용자 이메일 입력
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+        appBar: AppBar(title: const Text("폴더에 초대")),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
                 children: [
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.8,
-                    child: Form(
-                      key: viewModel.formKey,
-                      child: TextFormField(
-                        controller: viewModel.textController,
-                        keyboardType: TextInputType.emailAddress,
-                        style: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black,
-                        ),
-                        decoration: InputDecoration(
-                          errorMaxLines: 2,
-                          errorBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.red, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(0)),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide.none,
-                            borderRadius: BorderRadius.all(Radius.circular(0)),
-                          ),
-                          border: OutlineInputBorder(
-                            borderSide: BorderSide.none,
-                            borderRadius: BorderRadius.all(Radius.circular(0)),
-                          ),
-                          labelStyle: TextStyle(
-                            fontFamily: "NotoSansKR",
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black,
-                          ),
-                          labelText: "공유할 사용자 이메일 입력",
-                          hintText: "이메일 형식으로 적어주세요",
-                          hintStyle: TextStyle(
-                            fontFamily: "NotoSansKR",
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black,
-                          ),
-                          fillColor: Colors.grey.shade300,
-                          filled: true,
-                        ),
-                        validator: emailValidator,
-                        onFieldSubmitted: viewModel.submitEmail,
-                      ),
-                    ),
-                  )
-                ],
-              ),
-              TopBox(size: 0.02),
-              SizedBox(
-                height: MediaQuery.sizeOf(context).height * 0.5,
-                child: Obx(
-                  () => ListView.builder(
-                    itemCount: viewModel.selectedUsers.length,
-                    itemBuilder: (context, idx) {
-                      return _getUserTile(context, viewModel.selectedUsers[idx]);
-                    },
+                  Text(
+                    "${folderName ?? "이"} 폴더에 함께할 친구를 찾아요.",
+                    style: textTheme.bodyMedium?.copyWith(color: PictoColors.subInk),
                   ),
-                ),
-              ),
-              TopBox(size: 0.05),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.7,
-                    height: MediaQuery.sizeOf(context).height * 0.06,
-                    child: FloatingActionButton(
-                      onPressed: () => viewModel.sendInvitation(folderId: folderId),
-                      backgroundColor: PictoColors.primary,
-                      child: Text(
-                        "전송하기",
-                        style: TextStyle(
-                          fontFamily: "NotoSansKR",
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                  Obx(
+                    () => TextField(
+                      controller: _emailController,
+                      enabled: !_viewModel.isSending.value,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.search,
+                      autocorrect: false,
+                      onSubmitted: (_) => _addUser(),
+                      onChanged: (_) => _viewModel.emailError.value = null,
+                      decoration: InputDecoration(
+                        labelText: "친구의 이메일",
+                        errorText: _viewModel.emailError.value,
+                        suffixIcon: Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: TextButton(
+                            onPressed: _viewModel.isSearching.value ? null : _addUser,
+                            child: Text(_viewModel.isSearching.value ? "찾는 중" : "추가"),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              child: Obx(() {
+                final users = _viewModel.selectedUsers.toList();
+                if (users.isEmpty) {
+                  return const SingleChildScrollView(
+                    padding: EdgeInsets.only(top: 24),
+                    child: EmptyView(
+                      icon: Icons.person_add_alt_outlined,
+                      title: "아직 추가한 사람이 없어요",
+                      message: "PICTO에 가입할 때 쓴 이메일로 찾을 수 있어요.",
+                    ),
+                  );
+                }
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  children: [
+                    SectionTitle("초대할 사람", count: users.length),
+                    for (final user in users)
+                      _InviteeTile(
+                        user: user,
+                        onDelete: _viewModel.isSending.value
+                            ? null
+                            : () => _viewModel.deleteUser(user.userId),
+                      ),
+                  ],
+                );
+              }),
+            ),
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(pagePadding, 8, pagePadding, 20),
+              child: Obx(() {
+                final count = _viewModel.selectedUsers.length;
+                return LoadingButton(
+                  label: count == 0 ? "초대하기" : "$count명 초대하기",
+                  loading: _viewModel.isSending.value,
+                  onPressed: count == 0 ? null : _send,
+                );
+              }),
+            ),
+          ],
         ),
       ),
     );
   }
+}
 
-  Widget _getUserTile(BuildContext context, User user) {
-    return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Container(
-        decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: Colors.white,
-            border: Border(bottom: BorderSide(width: 0.5, color: Colors.grey)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.grey,
-                blurRadius: 4, // 흐림 정도
-                spreadRadius: 0.1, // 그림자 확산 정도
-                offset: Offset(2, 3), // 그림자 위치 조정
-              )
-            ]),
-        padding: EdgeInsets.all(8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            UserAvatar(userId: user.userId, photoId: user.profilePhotoId),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.accountName ?? "알 수 없음",
-                  style: TextStyle(
-                    fontFamily: "NotoSansKR",
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black,
-                  ),
-                ),
-                // 프로필을 비공개로 한 사용자는 이름이 없다.
-                if (user.name != null)
-                  Text(
-                    user.name!,
-                    style: TextStyle(
-                      fontFamily: "NotoSansKR",
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.grey,
-                    ),
-                  ),
-              ],
-            ),
-            IconButton(
-              onPressed: () {
-                Get.find<FolderInvitationViewModel>().deleteUser(user.userId);
-              },
-              icon: Icon(
-                Icons.delete,
-                size: 30,
-                color: Colors.red,
-              ),
-            ),
-          ],
-        ),
+class _InviteeTile extends StatelessWidget {
+  const _InviteeTile({required this.user, required this.onDelete});
+
+  final User user;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(pagePadding, 2, 8, 2),
+      iconColor: PictoColors.subInk,
+      leading: UserAvatar(userId: user.userId, photoId: user.profilePhotoId, size: 44),
+      title: Text(
+        user.accountName ?? "알 수 없음",
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      // 프로필을 비공개로 한 사용자는 이름이 없다.
+      subtitle:
+          user.name == null ? null : Text(user.name!, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: IconButton(
+        tooltip: "초대할 사람에서 빼기",
+        icon: const Icon(Icons.close),
+        onPressed: onDelete,
       ),
     );
   }

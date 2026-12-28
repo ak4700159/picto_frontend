@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:picto_frontend/models/notice.dart';
 import 'package:picto_frontend/models/user.dart';
@@ -8,85 +7,138 @@ import 'package:picto_frontend/services/api_client.dart';
 import 'package:picto_frontend/services/folder_manager_service/folder_api.dart';
 import 'package:picto_frontend/services/user_manager_service/user_api.dart';
 import 'package:picto_frontend/utils/popup.dart';
+import 'package:picto_frontend/utils/validator.dart';
+
+/// 받은 초대와 보낸 사람. 보낸 사람을 찾지 못하면 sender가 null이다.
+typedef Invitation = ({Notice notice, User? sender});
 
 class FolderInvitationViewModel extends GetxController {
-  // 받은 초대
-  final RxList<Notice> notices = <Notice>[].obs;
+  // ---------- 받은 초대 ----------
+
+  final RxList<Invitation> invitations = <Invitation>[].obs;
+  final RxBool isLoading = false.obs;
+
+  // 초대를 받아 오지 못한 이유
+  final RxnString loadError = RxnString();
+
+  // 서버에 답을 보내고 있는 초대의 식별번호 -> 수락하는지
+  final RxMap<int, bool> answering = <int, bool>{}.obs;
+
+  // 최근에 받은 초대부터 보여준다.
+  Future<void> getInvitation() async {
+    isLoading.value = true;
+    loadError.value = null;
+    try {
+      final notices = await FolderManagerApi().getFolderInvitations()
+        ..sort((a, b) => b.createDatetime.compareTo(a.createDatetime));
+      final senders = {
+        for (final user in await Future.wait(
+          notices.map((notice) => notice.senderId).toSet().map(_findSender),
+        ))
+          user?.userId: user,
+      };
+      invitations.assignAll([
+        for (final notice in notices) (notice: notice, sender: senders[notice.senderId]),
+      ]);
+    } on DioException catch (e) {
+      loadError.value = errorMessage(e, "잠시 후 다시 시도해주세요.");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<User?> _findSender(int userId) async {
+    try {
+      return await UserManagerApi().getUserByUserId(userId: userId);
+    } on DioException {
+      return null;
+    }
+  }
+
+  // 초대 수락/거절
+  Future<void> answerInvitation(Notice notice, {required bool accept}) async {
+    if (answering.containsKey(notice.noticeId)) return;
+    answering[notice.noticeId] = accept;
+    try {
+      await FolderManagerApi().eventFolderInvitation(isAccept: accept, noticeId: notice.noticeId);
+    } on DioException catch (e) {
+      answering.remove(notice.noticeId);
+      showErrorPopup(errorMessage(e, "초대를 처리하지 못했습니다."));
+      return;
+    }
+    if (accept) {
+      try {
+        await Get.find<FolderViewModel>().resetFolder();
+      } on DioException {
+        // 이미 참여했다. 폴더 목록을 아래로 당기면 다시 받는다.
+      }
+    }
+    invitations.removeWhere((invitation) => invitation.notice.noticeId == notice.noticeId);
+    answering.remove(notice.noticeId);
+    showMsgPopup(accept ? "'${notice.folderName}' 폴더에 참여했습니다." : "초대를 거절했습니다.");
+  }
+
+  // ---------- 초대 보내기 ----------
 
   // 초대를 보낼 사용자
   final RxList<User> selectedUsers = <User>[].obs;
-  final formKey = GlobalKey<FormState>();
-  final textController = TextEditingController();
 
-  @override
-  void onClose() {
-    textController.dispose();
-    super.onClose();
-  }
+  // 입력한 이메일을 추가하지 못한 이유
+  final RxnString emailError = RxnString();
+  final RxBool isSearching = false.obs;
+  final RxBool isSending = false.obs;
 
-  // 이메일로 찾은 사용자를 초대 목록에 추가
-  Future<void> submitEmail(String? input) async {
-    if (!(formKey.currentState?.validate() ?? false)) return;
+  // 이메일로 찾은 사용자를 초대할 사람에 더한다. 더하지 못하면 이유를 남기고 false를 돌려준다.
+  Future<bool> addUser({required String email, required int folderId}) async {
+    if (isSearching.value) return false;
+    emailError.value = emailValidator(email);
+    if (emailError.value != null) return false;
+    isSearching.value = true;
     try {
-      final user = await UserManagerApi().getUserByEmail(email: input!);
-      textController.clear();
+      final user = await UserManagerApi().getUserByEmail(email: email);
+      final folder = Get.find<FolderViewModel>().folders[folderId];
       if (user.userId == UserManagerApi().ownerId) {
-        showErrorPopup("사용자 본인은 초대할 수 없습니다.");
-      } else if (!selectedUsers.any((selected) => selected.userId == user.userId)) {
+        emailError.value = "내 이메일은 추가할 수 없습니다.";
+      } else if (folder?.getUser(user.userId) != null) {
+        emailError.value = "이미 폴더에 참여한 사용자입니다.";
+      } else if (selectedUsers.any((selected) => selected.userId == user.userId)) {
+        emailError.value = "이미 추가한 사용자입니다.";
+      } else {
         selectedUsers.add(user);
       }
     } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "사용자를 찾지 못했습니다."));
+      emailError.value = errorMessage(e, "사용자를 찾지 못했습니다.");
+    } finally {
+      isSearching.value = false;
     }
+    return emailError.value == null;
   }
 
   void deleteUser(int userId) {
     selectedUsers.removeWhere((user) => user.userId == userId);
   }
 
-  // 받은 초대 불러오기
-  Future<void> getInvitation() async {
-    try {
-      notices.assignAll(await FolderManagerApi().getFolderInvitations());
-    } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "초대 목록을 불러오지 못했습니다."));
-    }
-  }
-
-  // 초대 수락/거절
-  Future<void> eventInvitation(Notice target, bool isAccept) async {
-    try {
-      await FolderManagerApi().eventFolderInvitation(
-        isAccept: isAccept,
-        noticeId: target.noticeId,
-      );
-      notices.removeWhere((notice) => notice.noticeId == target.noticeId);
-      if (isAccept) await Get.find<FolderViewModel>().resetFolder();
-      showMsgPopup(isAccept ? "공유 폴더를 추가하였습니다." : "공유 폴더를 거절하였습니다.");
-    } on DioException catch (e) {
-      showErrorPopup(errorMessage(e, "초대를 처리하지 못했습니다."));
-    }
-  }
-
-  // 선택한 사용자 모두에게 초대를 보낸다. 보내지 못한 사용자는 목록에 남긴다.
-  Future<void> sendInvitation({required int folderId}) async {
-    if (selectedUsers.isEmpty) {
-      showErrorPopup("초대할 사용자의 이메일을 입력해주세요.");
-      return;
-    }
-    String? error;
-    for (final user in selectedUsers.toList()) {
+  /// 추가한 사용자 모두에게 초대를 보낸다. 보내지 못한 사용자는 남기고 false를 돌려준다.
+  Future<bool> sendInvitation({required int folderId}) async {
+    if (isSending.value) return false;
+    isSending.value = true;
+    final receivers = selectedUsers.toList();
+    final errors = <String>[];
+    for (final user in receivers) {
       try {
         await FolderManagerApi().sendFolderInvitation(folderId: folderId, receiverId: user.userId);
         selectedUsers.remove(user);
       } on DioException catch (e) {
-        error = errorMessage(e, "초대를 보내지 못했습니다.");
+        errors.add("${user.accountName ?? "알 수 없음"}: ${errorMessage(e, "초대를 보내지 못했습니다.")}");
       }
     }
-    if (error != null) {
-      showErrorPopup(error);
-    } else {
-      showMsgPopup("공유 초대하였습니다.");
+    isSending.value = false;
+
+    if (errors.isNotEmpty) {
+      showErrorPopup(errors.join("\n"));
+      return false;
     }
+    showMsgPopup("${receivers.length}명에게 초대를 보냈습니다.");
+    return true;
   }
 }

@@ -7,40 +7,35 @@ import 'package:picto_frontend/utils/popup.dart';
 
 class FolderSelectionViewModel extends GetxController {
   final RxSet<int> selectedFolderIds = <int>{}.obs;
-  bool _copying = false;
+  final RxBool isCopying = false.obs;
 
   void toggle(int folderId) {
     if (!selectedFolderIds.remove(folderId)) selectedFolderIds.add(folderId);
   }
 
-  // 선택한 폴더 모두에 사진을 복사한다. 실패한 폴더는 선택된 채로 남긴다.
-  Future<void> copyPhoto({required int photoId}) async {
-    if (_copying) return;
-    if (selectedFolderIds.isEmpty) {
-      showErrorPopup("사진을 복사할 폴더를 선택해주세요.");
-      return;
-    }
-
-    _copying = true;
+  /// 선택한 폴더 모두에 사진을 복사한다. 실패한 폴더는 선택된 채로 남기고 false를 돌려준다.
+  Future<bool> copyPhoto({required int photoId}) async {
+    if (isCopying.value) return false;
+    isCopying.value = true;
     final folderViewModel = Get.find<FolderViewModel>();
-    String? error;
+    final errors = <String>[];
     for (final folderId in selectedFolderIds.toList()) {
+      final folder = folderViewModel.folders[folderId];
       try {
         await FolderManagerApi().copyPhotoToOtherFolder(photoId: photoId, folderId: folderId);
         selectedFolderIds.remove(folderId);
-        final folder = folderViewModel.folders[folderId];
         if (folder != null) await folderViewModel.refreshFolder(folder);
       } on DioException catch (e) {
-        error = errorMessage(e, "사진을 복사하지 못했습니다.");
+        errors.add("${folder?.displayName ?? "폴더"}: ${errorMessage(e, "사진을 복사하지 못했습니다.")}");
       }
     }
-    _copying = false;
+    isCopying.value = false;
 
-    if (error != null) {
-      showErrorPopup(error);
-    } else {
-      Get.back();
-      showMsgPopup("사진을 복사하였습니다.");
+    if (errors.isNotEmpty) {
+      showErrorPopup(errors.join("\n"));
+      return false;
     }
+    showMsgPopup("사진을 복사했습니다.");
+    return true;
   }
 }
